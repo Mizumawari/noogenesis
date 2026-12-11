@@ -1,0 +1,16 @@
+# Example systemd *user* unit for a persistent VM host. The owner installs and
+# enables it explicitly; nothing installs it automatically.
+#   cp noogenesis-agent.service ~/.config/systemd/user/ && systemctl --user enable --now noogenesis-agent
+[Unit]
+Description=Noogenesis agent ticks (one logical agent)
+
+[Service]
+WorkingDirectory=%h/noogenesis
+ExecStart=%h/noogenesis/examples/hosts/agent-loop.sh %h/noogenesis-agents my-agent 60
+Restart=on-failure
+RestartSec=30
+# No network, credentials or extra privileges are needed by the runtime.
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

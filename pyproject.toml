@@ -4,12 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "noogenesis"
-version = "0.1.0"
-description = "Offline experiment harness for persistent artificial cognition research (P0 prototype)"
+version = "0.2.0a1"
+description = "Adoptable substrate for persistent artificial cognition research: components, agent runtime and experiments"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = []
+
+[project.scripts]
+noogenesis-agent = "noogenesis.agent:main"
 
 [tool.setuptools]
 packages = ["noogenesis"]

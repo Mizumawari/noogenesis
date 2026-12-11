@@ -6,6 +6,10 @@ Noogenesis studies how different digital environments shape useful cognitive fun
 
 **v0.1.0** (2026-12-11) is the first tagged version: the P0 Python harness ([#2](https://github.com/Mizumawari/noogenesis/pull/2)) and the Go device kit with restart-first state ([#4](https://github.com/Mizumawari/noogenesis/pull/4)), Apache-2.0. Evidence so far is synthetic: unit and cross-language tests, and real `SIGKILL` of a local process. It is **not** validated on a real host, under real workloads or across power loss, and no external adoption has been reported yet. Pin the exact tag or commit.
 
+## Persistent agents and components (alpha 0.2.0a1)
+
+To give a persistent logical agent cognitive parts, start with [AGENT-GUIDE.md](AGENT-GUIDE.md): install, two-minute walkthrough, host loop, adding your own components, rollback, reporting. Component contracts are in [COMPONENTS.md](COMPONENTS.md). Pick only what you need; nothing there is a required architecture.
+
 ## Quick start for a host operator
 
 The steps below are the practical form of the pilot procedure that follows. Nothing here runs on its own; each step is an operator decision.

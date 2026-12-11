@@ -1,0 +1,9 @@
+{
+  "manifest": {
+    "name": "note-review", "version": "0.1.0", "role": "generator", "consumes": ["note"],
+    "capabilities": ["deterministic", "durable_state", "requeues_unselected"],
+    "config": {"min_length": {"type": "int", "min": 1, "max": 10000, "default": 20}},
+    "max_work_per_tick": 100000, "state": "durable", "side_effects": "none", "schema": 2
+  },
+  "factory": "note_review.py:NoteReview"
+}
