@@ -1,47 +1,65 @@
-"""Minimal persistent feedback-loop experiment (issue #5, next milestone).
+"""Minimal persistent feedback-loop experiment (issue #5), v2.
 
-Question: does an outcome-updated, persisted interest state improve which
-stimuli a budget-limited processor examines later, beyond a fixed rule and
-beyond exploration without memory? And does it *hurt* when the world
-changes, so that remembered interests are stale?
+Question: does an outcome-updated interest state that survives restarts
+improve which stimuli a budget-limited processor examines, compared with a
+fixed rule, exploration without memory, and simple adaptive baselines? And
+what does it cost when the world changes?
 
-Design (pre-declared; all parameters below were fixed before running):
+All parameters below are declared before the reported runs. Development
+used seeds 0-19 on the ``stationary`` and ``shifting`` worlds (first PR
+round). The reported runs use seeds 1000-1019; the ``gradual``,
+``recurring`` and ``noisy`` worlds and the F/G baselines and the drift
+guard were added after the first round and run once with these values.
+Nothing was tuned on the reported seeds.
 
-- World: 30 topics. Each session (20 steps) a set of 5 topics is
-  "fruitful": its stimuli are important with probability 0.35, versus 0.03
-  elsewhere. In the **stationary** world the fruitful set never changes; in
-  the **shifting** control it is redrawn every session.
-- Each step 15 stimuli arrive; the processor may examine 3. Magnitude is
-  only weakly informative of importance.
-- The processor is a mock (no model): an important stimulus is confirmed
-  with probability 0.9 (else inconclusive); an unimportant one is refuted
-  with probability 0.8 (else inconclusive).
-- Policies, same stimuli and same budget:
-    A  rule: highest magnitude;
-    B  rule plus one random exploration slot (no memory);
-    C  B plus a persistent interest state updated from outcomes and used in
-       scoring; saved to disk and reloaded at every session boundary
-       (a restart);
-    D  C with the state reset at every session boundary (reset control).
-- Metrics: recall and precision of important stimuli examined, both over
-  all sessions and over the second half; in the shifting world, budget spent
-  on topics that were fruitful last session but no longer are.
+World: 30 topics, 10 sessions x 20 steps, 15 stimuli per step, budget 3.
+A topic is fruitful (P(important) 0.35) or not (0.03).
 
-Caveat: the same author wrote the world and the policies. The stationary
-world is built so that memory can help; the informative comparisons are C
-versus D (does persistence matter?) and stationary versus shifting (does
-persistence cost anything when the world changes?).
+- stationary: fruitful set fixed
+- shifting: fruitful set redrawn every session (abrupt drift)
+- gradual: one fruitful topic swapped out per session
+- recurring: set R1, except sessions 3 and 7 use a disjoint set R2
+- noisy: stationary set; 20% of verified results flipped, 10% of outcomes
+  lost, the rest delivered 0-10 steps late
+
+Outcomes are keyed per stimulus: the processor's result, loss and delay
+for a stimulus depend only on (seed, stimulus id), so every policy that
+examines a stimulus sees the same outcome.
+
+Policies (same stimuli, same budget):
+
+- A_rule: highest magnitude
+- B_explore: A with one of three slots chosen at random (no memory)
+- C_persistent: B plus interest weight in the score; state committed and
+  reloaded at each session boundary
+- C_noexplore: C without the random slot
+- C_guard: C plus drift guard (3 consecutive refutations reset a topic)
+- F_window: B plus a recent-window hit rate per topic (last 10 verified
+  results), bonus 2 x rate
+- G_dUCB: discounted UCB per topic (gamma 0.98 per step, bonus
+  2 x (mean + 0.5/sqrt(n+1))), no random slot
+- D_reset_oracle: C with the state reset at every session boundary. This
+  is a control, not a deployable policy: it is told when the world may
+  change.
+
+Caveat: the same author wrote the worlds and the policies. Restart here is
+serialization equivalence (state written, discarded and re-read inside one
+process); the real process-crash path is tested separately in
+``tests/test_interest.py``.
 """
 
 from __future__ import annotations
 
+import hashlib
+import math
 import os
 import random
 import statistics
 import tempfile
+from collections import defaultdict, deque
 from dataclasses import dataclass
 
-from .interest import InterestState, Outcome
+from .interest import Config, InterestState, Outcome, StateStore
 
 TOPICS = 30
 FRUITFUL = 5
@@ -52,7 +70,18 @@ BUDGET = 3
 P_IMPORTANT = (0.35, 0.03)
 INTEREST_WEIGHT = 1.0
 HALF_LIFE = 40.0
-POLICIES = ("A_rule", "B_explore", "C_persistent", "D_reset")
+DRIFT_REFUTES = 3
+BASELINE_SCALE = 2.0
+WINDOW = 10
+GAMMA = 0.98
+NOISE_FLIP, NOISE_LOSS, NOISE_DELAY = 0.2, 0.1, 10
+REORDER_WINDOW = 20.0
+REPORT_SEEDS = range(1000, 1020)
+WORLDS = ("stationary", "shifting", "gradual", "recurring", "noisy")
+HELD_OUT = ("gradual", "recurring", "noisy")
+POLICIES = ("A_rule", "B_explore", "C_persistent", "C_noexplore", "C_guard",
+            "F_window", "G_dUCB", "D_reset_oracle")
+INTEREST_POLICIES = ("C_persistent", "C_noexplore", "C_guard", "D_reset_oracle")
 
 
 @dataclass(frozen=True)
@@ -64,34 +93,94 @@ class Stimulus:
     important: bool
 
 
-def make_world(seed: int, shifting: bool) -> tuple[list[list[Stimulus]], list[set[str]]]:
+def make_world(seed: int, kind: str) -> tuple[list[list[Stimulus]], list[set[str]]]:
+    if kind not in WORLDS:
+        raise ValueError(kind)
     rng = random.Random(seed)
     topics = [f"t{i:02d}" for i in range(TOPICS)]
-    fruitful_by_session: list[set[str]] = []
     fruitful = set(rng.sample(topics, FRUITFUL))
+    r2 = set(rng.sample(sorted(set(topics) - fruitful), FRUITFUL))
+    by_session: list[set[str]] = []
     steps: list[list[Stimulus]] = []
     n = 0
     for s in range(SESSIONS):
-        if shifting and s > 0:
+        if kind == "shifting" and s > 0:
             fruitful = set(rng.sample(topics, FRUITFUL))
-        fruitful_by_session.append(set(fruitful))
+        elif kind == "gradual" and s > 0:
+            out = rng.choice(sorted(fruitful))
+            fruitful = (fruitful - {out}) | {rng.choice(sorted(set(topics) - fruitful))}
+        current = r2 if (kind == "recurring" and s in (3, 7)) else fruitful
+        by_session.append(set(current))
         for k in range(STEPS):
             step = s * STEPS + k
             batch = []
             for _ in range(PER_STEP):
                 n += 1
                 t = rng.choice(topics)
-                imp = rng.random() < (P_IMPORTANT[0] if t in fruitful else P_IMPORTANT[1])
+                imp = rng.random() < (P_IMPORTANT[0] if t in current else P_IMPORTANT[1])
                 mag = max(0.0, 1.0 + 0.4 * imp + rng.gauss(0, 0.5))
                 batch.append(Stimulus(f"s{n}", step, t, mag, imp))
             steps.append(batch)
-    return steps, fruitful_by_session
+    return steps, by_session
 
 
-def mock_process(st: Stimulus, rng: random.Random) -> str:
+def keyed_outcome(seed: int, st: Stimulus, kind: str) -> tuple[str, bool, int]:
+    """(result, lost, delay) for a stimulus; identical for every policy."""
+    h = hashlib.sha256(f"{seed}:{st.id}".encode()).digest()
+    rng = random.Random(int.from_bytes(h[:8], "big"))
     if st.important:
-        return "confirmed" if rng.random() < 0.9 else "inconclusive"
-    return "refuted" if rng.random() < 0.8 else "inconclusive"
+        result = "confirmed" if rng.random() < 0.9 else "inconclusive"
+    else:
+        result = "refuted" if rng.random() < 0.8 else "inconclusive"
+    flip, lost, delay = rng.random(), rng.random(), rng.randrange(NOISE_DELAY + 1)
+    if kind != "noisy":
+        return result, False, 0
+    if result != "inconclusive" and flip < NOISE_FLIP:
+        result = "refuted" if result == "confirmed" else "confirmed"
+    return result, lost < NOISE_LOSS, delay
+
+
+def interest_config(guard: bool) -> Config:
+    return Config(half_life=HALF_LIFE, reorder_window=REORDER_WINDOW, replay_horizon=400.0,
+                  drift_refutes=DRIFT_REFUTES if guard else 0, trusted_reporters=("mock",))
+
+
+class _Window:
+    def __init__(self) -> None:
+        self.h: dict[str, deque] = defaultdict(lambda: deque(maxlen=WINDOW))
+
+    def bonus(self, topic: str, now: float) -> float:
+        d = self.h.get(topic)
+        return BASELINE_SCALE * (sum(d) / len(d)) if d else 0.0
+
+    def update(self, topic: str, result: str, at: float) -> None:
+        if result != "inconclusive":
+            self.h[topic].append(result == "confirmed")
+
+
+class _DUCB:
+    def __init__(self) -> None:
+        self.n: dict[str, float] = {}
+        self.s: dict[str, float] = {}
+        self.t: dict[str, float] = {}
+
+    def _decayed(self, topic: str, now: float) -> tuple[float, float]:
+        if topic not in self.n:
+            return 0.0, 0.0
+        f = GAMMA ** max(0.0, now - self.t[topic])
+        return self.n[topic] * f, self.s[topic] * f
+
+    def bonus(self, topic: str, now: float) -> float:
+        n, s = self._decayed(topic, now)
+        mean = s / n if n > 0 else 0.0
+        return BASELINE_SCALE * (mean + 0.5 / math.sqrt(n + 1))
+
+    def update(self, topic: str, result: str, at: float) -> None:
+        if result == "inconclusive":
+            return
+        now = max(at, self.t.get(topic, at))
+        n, s = self._decayed(topic, now)
+        self.n[topic], self.s[topic], self.t[topic] = n + 1, s + (result == "confirmed"), now
 
 
 @dataclass
@@ -100,11 +189,10 @@ class RunResult:
     examined: int = 0
     hits: int = 0
     important: int = 0
-    hits_late: int = 0
-    important_late: int = 0
-    examined_late: int = 0
-    stale_budget: int = 0       # shifting world: examined topics fruitful last session only
+    stale_budget: int = 0
     restarts: int = 0
+    drift_resets: int = 0
+    quarantined: int = 0
 
     @property
     def recall(self) -> float:
@@ -115,76 +203,101 @@ class RunResult:
         return self.hits / self.examined if self.examined else 0.0
 
     @property
-    def recall_late(self) -> float:
-        return self.hits_late / self.important_late if self.important_late else 0.0
+    def stale_share(self) -> float:
+        return self.stale_budget / self.examined if self.examined else 0.0
 
 
-def run_policy(policy: str, seed: int, shifting: bool, state_dir: str | None = None,
-               persist_to_disk: bool = True) -> RunResult:
+def run_policy(policy: str, seed: int, kind: str, state_dir: str | None = None) -> RunResult:
     if policy not in POLICIES:
         raise ValueError(policy)
-    steps, fruitful_by_session = make_world(seed, shifting)
-    explore_rng = random.Random(seed * 7919 + 1)   # identical across B, C, D
-    proc_rng = random.Random(seed * 104729 + 2)
+    steps, by_session = make_world(seed, kind)
+    explore_rng = random.Random(seed * 7919 + 1)
     res = RunResult(policy)
-    state = InterestState("agent", half_life=HALF_LIFE)
-    path = os.path.join(state_dir, f"{policy}-{seed}.json") if state_dir else None
+    cfg = interest_config(policy == "C_guard")
+    state = InterestState("agent", cfg) if policy in INTEREST_POLICIES else None
+    model = _Window() if policy == "F_window" else _DUCB() if policy == "G_dUCB" else None
+    path = os.path.join(state_dir, f"{policy}-{kind}-{seed}.json") if state_dir else None
+    pending: dict[int, list[tuple[Stimulus, str]]] = defaultdict(list)
+    explore = policy in ("B_explore", "C_persistent", "C_guard", "F_window", "D_reset_oracle")
+
+    def bonus(s: Stimulus, now: float) -> float:
+        if state is not None:
+            return INTEREST_WEIGHT * state.weight(s.topic, now)
+        if model is not None:
+            return model.bonus(s.topic, now)
+        return 0.0
+
     for i, batch in enumerate(steps):
         session, now = i // STEPS, float(i)
         if i % STEPS == 0 and i > 0:
-            if policy == "D_reset":
-                state = InterestState("agent", half_life=HALF_LIFE)
-            elif policy == "C_persistent" and persist_to_disk and path:
-                state.save(path)                       # stop ...
-                state = InterestState.load(path)       # ... and resume
+            if policy == "D_reset_oracle":
+                state = InterestState("agent", cfg)
+            elif state is not None and path:
+                with StateStore(path, "agent", cfg) as store:
+                    store.commit(state)
+                    state = store.load()
                 res.restarts += 1
-        late = session >= SESSIONS // 2
         res.important += sum(s.important for s in batch)
-        if late:
-            res.important_late += sum(s.important for s in batch)
-        if policy == "A_rule":
-            chosen = sorted(batch, key=lambda s: (-s.magnitude, s.id))[:BUDGET]
-        else:
-            use_interest = policy in ("C_persistent", "D_reset")
-            score = (lambda s: s.magnitude + INTEREST_WEIGHT * state.weight(s.topic, now)) \
-                if use_interest else (lambda s: s.magnitude)
-            ranked = sorted(batch, key=lambda s: (-score(s), s.id))
+        ranked = sorted(batch, key=lambda s: (-(s.magnitude + bonus(s, now)), s.id))
+        if explore:
             chosen = ranked[:BUDGET - 1]
             rest = ranked[BUDGET - 1:]
             chosen.append(rest[explore_rng.randrange(len(rest))])
+        else:
+            chosen = ranked[:BUDGET]
+        prev = by_session[session - 1] if session > 0 else by_session[0]
         for st in chosen:
-            result = mock_process(st, proc_rng)
             res.examined += 1
             res.hits += st.important
-            if late:
-                res.examined_late += 1
-                res.hits_late += st.important
-            if shifting and session > 0 and st.topic in fruitful_by_session[session - 1] \
-                    and st.topic not in fruitful_by_session[session]:
+            if st.topic in prev and st.topic not in by_session[session]:
                 res.stale_budget += 1
-            state.apply(Outcome(origin=("world", st.id), topic=st.topic, at=now,
-                                disposition="processed", result=result,
-                                info_predicted=0.0, info_observed=float(result == "confirmed")))
+            result, lost, delay = keyed_outcome(seed, st, kind)
+            if not lost:
+                pending[i + delay].append((st, result))
+        for st, result in pending.pop(i, []):   # delivered at end of step
+            if state is not None:
+                verdict = state.apply(Outcome(
+                    origin=("world", st.id), topic=st.topic, at=float(st.step),
+                    disposition="processed", result=result, reporter="mock",
+                    evidence_ref=f"mock:{st.id}"))
+                res.quarantined += verdict.startswith("quarantined")
+            elif model is not None:
+                model.update(st.topic, result, float(st.step))
+    if state is not None:
+        res.drift_resets = state.counts.get("drift_reset", 0)
     return res
 
 
-def run(seeds: int = 20) -> dict:
-    out: dict = {"seeds": seeds, "parameters": {
+def _paired_ci(diffs: list[float], seed: int = 0, n: int = 2000) -> list[float]:
+    rng = random.Random(seed)
+    means = sorted(statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(n))
+    return [round(statistics.fmean(diffs), 3), round(means[int(0.025 * n)], 3),
+            round(means[int(0.975 * n) - 1], 3)]
+
+
+def run(seeds=REPORT_SEEDS) -> dict:
+    seeds = list(seeds) if not isinstance(seeds, int) else list(range(1000, 1000 + seeds))
+    out: dict = {"seeds": [seeds[0], seeds[-1]], "held_out_worlds": list(HELD_OUT), "parameters": {
         "topics": TOPICS, "fruitful": FRUITFUL, "sessions": SESSIONS, "steps": STEPS,
         "per_step": PER_STEP, "budget": BUDGET, "p_important": P_IMPORTANT,
-        "interest_weight": INTEREST_WEIGHT, "half_life": HALF_LIFE}}
+        "interest_weight": INTEREST_WEIGHT, "half_life": HALF_LIFE,
+        "drift_refutes": DRIFT_REFUTES, "baseline_scale": BASELINE_SCALE,
+        "window": WINDOW, "gamma": GAMMA, "noise": [NOISE_FLIP, NOISE_LOSS, NOISE_DELAY]}}
     with tempfile.TemporaryDirectory() as d:
-        for world, shifting in (("stationary", False), ("shifting", True)):
+        for kind in WORLDS:
+            runs = {p: [run_policy(p, s, kind, d) for s in seeds] for p in POLICIES}
             rows = {}
-            for p in POLICIES:
-                rs = [run_policy(p, s, shifting, d) for s in range(seeds)]
-
-                def ms(xs):
-                    return [round(statistics.fmean(xs), 3), round(statistics.pstdev(xs), 3)]
-                rows[p] = {"recall": ms([r.recall for r in rs]),
-                           "precision": ms([r.precision for r in rs]),
-                           "recall_late": ms([r.recall_late for r in rs]),
-                           "stale_budget_share": ms([r.stale_budget / r.examined for r in rs]),
-                           "restarts": rs[0].restarts}
-            out[world] = rows
+            for p, rs in runs.items():
+                rows[p] = {
+                    "recall": [round(statistics.fmean(r.recall for r in rs), 3),
+                               round(statistics.pstdev(r.recall for r in rs), 3)],
+                    "precision": round(statistics.fmean(r.precision for r in rs), 3),
+                    "stale_share": round(statistics.fmean(r.stale_share for r in rs), 3),
+                    "recall_minus_A": _paired_ci([r.recall - a.recall for r, a in zip(rs, runs["A_rule"])]),
+                }
+            g, c = runs["C_guard"], runs["C_persistent"]
+            out[kind] = {"policies": rows,
+                         "C_guard_minus_C_recall": _paired_ci([x.recall - y.recall for x, y in zip(g, c)]),
+                         "C_guard_drift_resets": round(statistics.fmean(r.drift_resets for r in g), 1),
+                         "quarantined_C": round(statistics.fmean(r.quarantined for r in c), 1)}
     return out

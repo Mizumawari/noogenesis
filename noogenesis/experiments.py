@@ -217,7 +217,8 @@ def _table(title: str, rows: dict, cols: list[str]) -> str:
         cells = []
         for c in cols:
             v = r.get(c)
-            cells.append(f"{v[0]} ± {v[1]}" if isinstance(v, list) else str(v))
+            cells.append(f"{v[0]} [{v[1]}, {v[2]}]" if isinstance(v, list) and len(v) == 3
+                         else f"{v[0]} ± {v[1]}" if isinstance(v, list) else str(v))
         lines.append(" | ".join([name] + cells))
     return "\n".join(lines)
 
@@ -267,9 +268,12 @@ def main(argv: list[str] | None = None) -> int:
     if a.which in ("feedback", "all"):
         from . import feedback
         res["feedback"] = feedback.run(a.seeds)
-        for world in ("stationary", "shifting"):
-            print(_table(f"feedback loop, {world} world (mean ± sd)", res["feedback"][world],
-                         ["recall", "precision", "recall_late", "stale_budget_share"]))
+        for world in feedback.WORLDS:
+            fw = res["feedback"][world]
+            tag = " [held-out]" if world in feedback.HELD_OUT else ""
+            print(_table(f"feedback loop, {world} world{tag}", fw["policies"],
+                         ["recall", "precision", "stale_share", "recall_minus_A"]))
+            print(f"C_guard - C recall (mean, 95% CI): {fw['C_guard_minus_C_recall']}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)
