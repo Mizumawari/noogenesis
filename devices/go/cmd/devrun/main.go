@@ -35,7 +35,9 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	dev "github.com/Mizumawari/noogenesis/devices/go/device"
@@ -57,8 +59,9 @@ type flags struct {
 	cfg, health, state, outbox string
 	tick, start, end           float64
 	async, live, resume        bool
-	every, keep                int
-	crashAfter                 int64            // tests: stop abruptly after N events
+	every, keep, outboxLimit   int
+	crashAfter                 int64            // tests: stop abruptly (in-process) after N events
+	crashAt                    string           // tests: SIGKILL self at a commit stage, e.g. "after-generation:2"
 	wallNow                    func() time.Time // tests: injectable clock
 }
 
@@ -75,8 +78,15 @@ type Report struct {
 	SkippedEvents int64    `json:"skipped_events"`
 	Restarts      int64    `json:"restarts"`
 	Committed     int64    `json:"committed_generation"`
+	Commits       int      `json:"commits"`
 	OutboxSeq     int64    `json:"outbox_seq,omitempty"`
-	DowntimeSec   float64  `json:"downtime_seconds,omitempty"`
+	Outbox        struct {
+		Added      int `json:"added"`
+		Duplicates int `json:"duplicates"`
+		Conflicts  int `json:"conflicts"`
+		Rejected   int `json:"rejected"`
+	} `json:"outbox"`
+	DowntimeSec float64 `json:"downtime_seconds,omitempty"`
 }
 
 var errCrash = errors.New("simulated crash")
@@ -92,6 +102,8 @@ func main() {
 	flag.IntVar(&f.every, "checkpoint-every", 0, "commit a generation every N input events (0: only at the end)")
 	flag.IntVar(&f.keep, "keep", 3, "generations to retain")
 	flag.StringVar(&f.outbox, "outbox", "", "append escalations to this durable outbox")
+	flag.IntVar(&f.outboxLimit, "outbox-limit", 0, "reject escalations beyond this many pending (0: no limit)")
+	flag.StringVar(&f.crashAt, "crash-at", "", "testing only: SIGKILL this process at a commit stage (after-outbox|after-generation|after-commit):N or event:K")
 	flag.StringVar(&f.health, "health", "", "write final status JSON here (default stderr)")
 	flag.BoolVar(&f.async, "async", false, "run devices on goroutines (non-deterministic order)")
 	flag.BoolVar(&f.live, "live", false, "tick on the wall clock instead of the event clock")
@@ -116,6 +128,8 @@ type host struct {
 	pending  []persist.Entry
 	outbox   *persist.Outbox
 	report   Report
+	commits  int
+	flush    func() error // delivers buffered output before a commit
 }
 
 func run(f flags, in io.Reader, stdout, stderr io.Writer) error {
@@ -138,8 +152,34 @@ func run(f flags, in io.Reader, stdout, stderr io.Writer) error {
 	}
 	h := &host{f: f, carried: map[string]persist.DeviceRecord{}, carriedS: map[string][]byte{},
 		retired: map[string]bool{}}
+	if f.state != "" {
+		if err := os.MkdirAll(f.state, 0o700); err != nil {
+			return err
+		}
+		unlock, err := persist.Lock(filepath.Join(f.state, "LOCK"))
+		if err != nil {
+			return fmt.Errorf("state directory: %w", err)
+		}
+		defer unlock()
+		if _, err := os.Stat(filepath.Join(f.state, "COMMITS")); errors.Is(err, os.ErrNotExist) {
+			ents, _ := os.ReadDir(f.state)
+			for _, e := range ents {
+				if strings.HasPrefix(e.Name(), "gen-") {
+					return errors.New("state directory has generations but no COMMITS log (failing closed)")
+				}
+			}
+			if err := persist.Init(f.state); err != nil {
+				return err
+			}
+		}
+	}
 	if f.outbox != "" {
-		h.outbox = &persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks"}
+		h.outbox = &persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks", Limit: f.outboxLimit}
+		unlock, err := persist.Lock(f.outbox + ".lock")
+		if err != nil {
+			return fmt.Errorf("outbox: %w", err)
+		}
+		defer unlock()
 	}
 
 	// Desired state from config.
@@ -206,7 +246,7 @@ func run(f flags, in io.Reader, stdout, stderr io.Writer) error {
 			if e.TTL != nil {
 				ttl = *e.TTL
 			}
-			h.pending = append(h.pending, persist.Entry{Key: e.Source + "/" + e.ID,
+			h.pending = append(h.pending, persist.Entry{Key: persist.KeyFor(e.Source, e.ID),
 				At: e.Arrival(), TTL: ttl, Event: b})
 		}
 	}, dev.Options{InboxSize: hc.InboxSize, Workers: hc.Workers, RestartLimit: hc.RestartLimit,
@@ -215,6 +255,12 @@ func run(f flags, in io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	h.rt, h.infos = rt, rt.Devices()
+	h.flush = func() error {
+		if writeErr != nil {
+			return fmt.Errorf("writing output: %w", writeErr)
+		}
+		return w.Flush()
+	}
 
 	if loaded != nil {
 		recs := map[string]persist.DeviceRecord{}
@@ -315,13 +361,27 @@ func (h *host) commit() error {
 	if err != nil {
 		return err
 	}
+	// Everything emitted up to this point is handed to stdout before the
+	// cursor moves past it; otherwise a kill after the commit would lose
+	// output that a replay will not re-emit.
+	if err := h.flush(); err != nil {
+		return err
+	}
 	var seq int64
+	h.commits++
 	if h.outbox != nil {
-		if seq, err = h.outbox.Append(h.pending); err != nil {
+		res, err := h.outbox.Append(h.pending, h.cursor.LastArrival)
+		if err != nil {
 			return err
 		}
+		seq = res.Seq
+		h.report.Outbox.Added += res.Added
+		h.report.Outbox.Duplicates += res.Duplicates
+		h.report.Outbox.Conflicts += res.Conflicts
+		h.report.Outbox.Rejected += res.Rejected
 		h.pending = nil
 	}
+	h.crashPoint("after-outbox", h.commits)
 	var recs []persist.DeviceRecord
 	for _, info := range h.infos {
 		recs = append(recs, persist.DeviceRecord{ID: info.ID, Kind: info.Kind,
@@ -349,12 +409,39 @@ func (h *host) commit() error {
 	m := persist.Manifest{Generation: next, Previous: h.gen,
 		CreatedAt: float64(h.f.wallNow().UnixNano()) / 1e9, Cursor: h.cursor,
 		Devices: recs, Retired: retired, Restarts: h.restarts, OutboxSeq: seq}
-	if err := persist.Commit(h.f.state, m, states, h.f.keep); err != nil {
+	sum, err := persist.WriteGeneration(h.f.state, &m, states)
+	if err != nil {
+		return err
+	}
+	h.crashPoint("after-generation", h.commits)
+	if err := persist.AppendCommit(h.f.state, m, sum); err != nil {
+		return err
+	}
+	h.crashPoint("after-commit", h.commits)
+	if err := persist.Prune(h.f.state, h.f.keep); err != nil {
 		return err
 	}
 	h.gen = m.Generation
-	h.report.Committed, h.report.OutboxSeq = h.gen, seq
+	h.report.Committed, h.report.OutboxSeq, h.report.Commits = h.gen, seq, h.commits
 	return nil
+}
+
+// crashPoint kills this process with SIGKILL at a named stage when
+// -crash-at asks for it. Testing only: it gives real process-kill evidence
+// at controlled boundaries (no deferred cleanup, no buffered output).
+func (h *host) crashPoint(stage string, n int) {
+	if h.f.crashAt == "" {
+		return
+	}
+	var k int
+	parts := strings.SplitN(h.f.crashAt, ":", 2)
+	if len(parts) != 2 || parts[0] != stage {
+		return
+	}
+	if _, err := fmt.Sscan(parts[1], &k); err != nil || k != n {
+		return
+	}
+	killSelf()
 }
 
 func scanner(in io.Reader) *bufio.Scanner {
@@ -414,6 +501,7 @@ func (h *host) replay(in io.Reader) error {
 		if f.crashAfter > 0 && n >= f.crashAfter {
 			return errCrash
 		}
+		h.crashPoint("event", int(n))
 		if f.every > 0 && n%int64(f.every) == 0 {
 			if err := h.commit(); err != nil {
 				return err

@@ -9,13 +9,14 @@ import (
 	"github.com/Mizumawari/noogenesis/devices/go/persist"
 )
 
-func TestPendingAndAck(t *testing.T) {
+func TestPendingAckCompact(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "o.jsonl")
 	ob := persist.Outbox{Path: p, AcksPath: p + ".acks"}
+	k1, k2 := persist.KeyFor("s", "1"), persist.KeyFor("s", "2")
 	if _, err := ob.Append([]persist.Entry{
-		{Key: "s/1", At: 0, TTL: 10, Event: json.RawMessage(`{}`)},
-		{Key: "s/2", At: 100, TTL: 10, Event: json.RawMessage(`{}`)},
-	}); err != nil {
+		{Key: k1, At: 0, TTL: 10, Event: json.RawMessage(`{}`)},
+		{Key: k2, At: 100, TTL: 10, Event: json.RawMessage(`{}`)},
+	}, 0); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -24,10 +25,10 @@ func TestPendingAndAck(t *testing.T) {
 	}
 	var v struct{ Pending, Expired []persist.Entry }
 	json.Unmarshal(out.Bytes(), &v)
-	if len(v.Pending) != 1 || v.Pending[0].Key != "s/2" || len(v.Expired) != 1 {
+	if len(v.Pending) != 1 || v.Pending[0].Key != k2 || len(v.Expired) != 1 {
 		t.Fatalf("%s", out.String())
 	}
-	if err := run([]string{"-outbox", p, "ack", "s/2"}, &out); err != nil {
+	if err := run([]string{"-outbox", p, "ack", k2}, &out); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
@@ -35,6 +36,15 @@ func TestPendingAndAck(t *testing.T) {
 	json.Unmarshal(out.Bytes(), &v)
 	if len(v.Pending) != 0 {
 		t.Fatalf("ack ignored: %s", out.String())
+	}
+	out.Reset()
+	if err := run([]string{"-outbox", p, "compact", "-now", "10000", "-horizon", "100"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var cr persist.CompactResult
+	json.Unmarshal(out.Bytes(), &cr)
+	if cr.Dropped != 2 {
+		t.Fatalf("compact: %s", out.String())
 	}
 	if err := run([]string{"-outbox", p, "nope"}, &out); err == nil {
 		t.Fatal("unknown command accepted")

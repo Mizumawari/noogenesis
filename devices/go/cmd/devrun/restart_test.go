@@ -88,7 +88,23 @@ func runOut(t *testing.T, f flags, input string) ([]map[string]any, error) {
 	return evs, err
 }
 
-func keyOf(e map[string]any) string { return fmt.Sprint(e["source"], "/", e["id"]) }
+func keyOf(e map[string]any) string {
+	return persist.KeyFor(fmt.Sprint(e["source"]), fmt.Sprint(e["id"]))
+}
+
+func norm(e map[string]any) string { b, _ := json.Marshal(e); return string(b) } // map keys sorted
+
+func equalMaps(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
 
 func readReport(t *testing.T, path string) Report {
 	t.Helper()
@@ -114,11 +130,10 @@ func TestCrashRestartEquivalence(t *testing.T) {
 		t.Fatal(err)
 	}
 	refState, _ := persist.Load(ref.state)
-	var wantKeys []string
+	wantPayload := map[string]string{}
 	for _, e := range want {
-		wantKeys = append(wantKeys, keyOf(e))
+		wantPayload[keyOf(e)] = norm(e)
 	}
-	sort.Strings(wantKeys)
 
 	total := int64(strings.Count(input, "\n"))
 	totalDups, points := 0, 0
@@ -140,20 +155,20 @@ func TestCrashRestartEquivalence(t *testing.T) {
 		if committed > 0 && (!rep.Resumed || rep.SkippedEvents != committed) {
 			t.Fatalf("crash at %d: report %+v", crash, rep)
 		}
-		seen := map[string]bool{}
-		var got []string
+		got := map[string]string{}
 		for _, e := range append(first, second...) {
-			k := keyOf(e)
-			if seen[k] {
+			k, p := keyOf(e), norm(e)
+			if prev, ok := got[k]; ok {
+				if prev != p {
+					t.Fatalf("crash at %d: re-emitted %s with a different payload:\n%s\n%s", crash, k, prev, p)
+				}
 				totalDups++
 				continue
 			}
-			seen[k] = true
-			got = append(got, k)
+			got[k] = p
 		}
-		sort.Strings(got)
-		if strings.Join(got, ",") != strings.Join(wantKeys, ",") {
-			t.Fatalf("crash at %d: outputs differ\n got %v\nwant %v", crash, got, wantKeys)
+		if !equalMaps(got, wantPayload) {
+			t.Fatalf("crash at %d: outputs differ from the uninterrupted run", crash)
 		}
 		final, _ := persist.Load(f2.state)
 		for id, data := range refState.States {
@@ -362,5 +377,54 @@ func TestStateDirectoryIsNotSilentlyReused(t *testing.T) {
 	f.resume = true
 	if _, err := runOut(t, f, `{"id":"other","source":"x","observed_at":0,"type":"heartbeat","entity":"a"}`+"\n"); err == nil {
 		t.Fatal("different input accepted against the cursor")
+	}
+}
+
+// A config change resets a device's counter; its new incarnation must not
+// reuse event ids, so nothing conflicts in the outbox.
+func TestConfigChangeDoesNotReuseEventIDs(t *testing.T) {
+	input := stream(true)
+	lines := strings.Split(strings.TrimSpace(input), "\n")
+	f := base(t, restartCfg)
+	f.state, f.outbox = t.TempDir(), filepath.Join(t.TempDir(), "esc.jsonl")
+	first, err := runOut(t, f, strings.Join(lines[:len(lines)/3], "\n")+"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg2 := strings.Replace(restartCfg, `{"id": "sal", "kind": "integrator"}`,
+		`{"id": "sal", "kind": "integrator", "params": {"cooldown": 50}}`, 1)
+	f2 := base(t, cfg2)
+	f2.state, f2.outbox, f2.resume = f.state, f.outbox, true
+	second, err := runOut(t, f2, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := readReport(t, f2.health)
+	if rep.Outbox.Conflicts != 0 || len(rep.Reset) != 1 {
+		t.Fatalf("report: %+v", rep)
+	}
+	prefixes := map[string]bool{}
+	for _, e := range append(first, second...) {
+		if e["source"] == "sal" {
+			id := fmt.Sprint(e["id"])
+			prefixes[id[:strings.LastIndex(id, "-")]] = true
+		}
+	}
+	if len(prefixes) != 2 {
+		t.Fatalf("expected two incarnations of sal, got %v", prefixes)
+	}
+}
+
+func TestSecondWriterIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	release, err := persist.Lock(filepath.Join(dir, "LOCK"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	f := base(t, restartCfg)
+	f.state = dir
+	if _, err := runOut(t, f, stream(false)); err == nil || !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("second writer not refused: %v", err)
 	}
 }

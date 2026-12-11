@@ -62,9 +62,34 @@ func (c Config) Spec() (dev.Spec, error) {
 	}
 	var cfg map[string]any
 	_ = json.Unmarshal(c.Params, &cfg)
+	inc := Incarnation(c.Kind, c.Params)
 	return dev.Spec{ID: c.ID, Entity: c.Entity, Config: map[string]any{"kind": c.Kind, "params": cfg},
-		Factory: func() (dev.Device, error) { return mk(c.ID, c.Params) }}, nil
+		Factory: func() (dev.Device, error) {
+			d, err := mk(c.ID, c.Params)
+			if err == nil {
+				d.(incarnated).setIncarnation(inc)
+			}
+			return d, err
+		}}, nil
 }
+
+// Incarnation identifies one configuration of a device. It is part of
+// every event id the device emits ("<id>.<incarnation>-<n>"), so ids stay
+// stable across restarts with the same config (replays are recognisable
+// duplicates) but never collide after a config change resets the
+// device's counter.
+func Incarnation(kind string, params json.RawMessage) string {
+	var v any
+	_ = json.Unmarshal(params, &v)
+	return dev.HashConfig(map[string]any{"kind": kind, "params": v})[:8]
+}
+
+type incarnated interface{ setIncarnation(string) }
+
+func (w *Watchdog) setIncarnation(s string)   { w.ids.Prefix = w.id + "." + s }
+func (t *Threshold) setIncarnation(s string)  { t.ids.Prefix = t.id + "." + s }
+func (r *Rate) setIncarnation(s string)       { r.ids.Prefix = r.id + "." + s }
+func (g *Integrator) setIncarnation(s string) { g.ids.Prefix = g.id + "." + s }
 
 func decode(raw json.RawMessage, into any) error {
 	if len(raw) == 0 {

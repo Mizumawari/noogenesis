@@ -43,6 +43,7 @@ All sample devices are `observe` or `advise`; none acts on anything.
 - **Derived routing** (`max_hops`, sync mode only): device outputs are fed to other subscribed devices wave by wave, up to `max_hops` waves and `max_derived` deliveries in total (fan-out bound; suppressed deliveries are counted); a device never receives its own output, and recipients are de-duplicated. This is how heartbeat loss → `data_gap` → integrator escalation runs without any model. Async mode refuses `max_hops` rather than guess at ordering.
 - **Failure containment:** panics in `Handle`, `Tick`, `Snapshot`, the factory, `Restore` during recovery, and the host's emit callback are recovered. A device is rebuilt from its last snapshot and disabled after `restart_limit` panics or a failed rebuild; a disabled device keeps its last good snapshot. `Stop` is bounded by `StopTimeout` and reports a device that never returns.
 - **Sensitivity:** every derived event (gap, recovery, escalation) carries the most restrictive sensitivity of the events it was built from. Enforcing egress (what may leave the host) is the host's job; manifests are not a security boundary.
+- **Event ids** are `<device>.<incarnation>-<n>`: stable across restarts with the same config, never reused after a config change.
 - **Restart-first state:** `SnapshotAll` captures every stateful device at one consistent point (no producer can interleave; async queues are drained). `devrun -state` commits it with the input cursor as a verified generation; `-resume` restores it, falls back past a damaged generation or fails closed, refuses to resurrect retired devices, carries disabled devices' state, resets devices whose logic or config changed, and skips consumed input. See [docs/RESTART.md](../../docs/RESTART.md). Device ids must match `[A-Za-z0-9._-]{1,128}`; state files are 0600 and checksummed.
 - **Manifests are validated** at construction: kind, version and safety class required; a device that subscribes to nothing and has no tick is rejected; a panicking `Manifest` or factory is an error, not a crash.
 - **Bounded state:** stateful samples prune expired per-entity and per-key state every 1,024 events.
@@ -81,9 +82,13 @@ Things learned while measuring:
 
 | Test | What it shows |
 |---|---|
-| `TestCrashRestartEquivalence` | Abrupt stop at 17 points mid-stream, restore in a fresh run: outputs (de-duplicated by id) and final device state equal the uninterrupted run; 19 outputs were re-emitted with the same ids (at-least-once). |
+| `TestSIGKILLAtCommitBoundariesAndMidStream` | **Real OS kill.** The `devrun` binary runs as a child process and is killed with `SIGKILL` after the outbox append, after the generation write, after the commit record, and mid-stream (7 points); a fresh process resumes. Outputs (de-duplicated by key, re-emissions must have identical payloads), final device state and outbox all equal the uninterrupted reference. |
+| `TestParentSIGKILLWhileRunning` | A live run killed from outside; the committed state is intact and the lock is free for the next process. |
+| `TestCrashRestartEquivalence` | In-process injected stop at 17 points: full payload equality with the uninterrupted run; 19 re-emissions with identical payloads. |
+| `TestConfigChangeDoesNotReuseEventIDs` | A config change starts a new producer incarnation; no outbox conflicts. |
+| `TestSecondWriterIsRefused` | The state-directory lock refuses a second writer. |
 | `TestTenHourOutageIsLabelledNotFabricated` | A 10-hour hole after a suspended run: `data_gap` per expected stream right after the last heartbeat, `data_recovered` on return, nothing emitted in between; escalations from before the hole are `expired` at the consumer. |
-| `TestCorruptGenerationFallsBackAndOutboxStaysUnique` | Damaged newest generation: fall back, replay from the older cursor, no duplicate outbox entries, damaged generation number not reused. |
+| `TestCorruptGenerationFallsBackAndOutboxStaysUnique` | Damaged newest generation: fall back along committed history, replay from the older cursor, no duplicate outbox entries, damaged generation number not reused. `persist` tests add: uncommitted generation between committed ones never selected, torn/corrupt/missing commit log, edited manifest, torn outbox tail + append, interior corruption, conflicts, limits, compaction. |
 | `TestDesiredStateRetiredDisabledAndChanged` | Retired device refused on re-enable; disabled device's state carried and restored later; changed config resets state explicitly. |
 | `TestConsumerUnavailableUsesOutbox` | Escalations accumulate for an absent consumer; pending/ack works. |
 | `TestLiveResumeReportsDowntime` | Live resume after 10 h reports a `runtime_gap` with the downtime. |
