@@ -5,6 +5,8 @@ Reproduce: `python -m noogenesis.experiments gbc --seeds 20 --json docs/results/
 
 ## What it is
 
+Scope: endogenous **scheduling** of already stored items, not generation of new hypotheses. The history is a causal replay of prerecorded observations. Restart from the ledger is serialization equivalence of the ledger only (queue, memory and stats stay in memory). Review items for the next round are listed on PR #9.
+
 With no external stimulus, on deterministic idle ticks with a fixed budget of `k` proposals per tick, a generator reads typed memory and proposes **candidate tasks only**. It does not execute them, call tools or change permissions.
 
 - Memory items: unresolved questions (revisit when no evidence for `stale_after` ticks), contradiction pairs (two evidence refs), and failed hypotheses (revisit after `after_tick`, optionally only after new evidence on the topic). Items are deduplicated on insert by a semantic key (kind, topic, normalised text); 1,000 variant inserts collapse to one.

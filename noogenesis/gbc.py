@@ -7,6 +7,12 @@ conditions) and propose inspectable candidate tasks. It never executes a
 task, calls a tool, or changes permissions. Proposal count is reported
 separately from verified utility.
 
+Scope: this is endogenous *scheduling* of already represented items (which
+stored question, contradiction or failed hypothesis to revisit now). It does
+not generate new hypotheses or new relations. ``make_history`` is a causal
+replay of prerecorded observations (evidence ticks are revealed as the
+clock passes them), not a frozen no-input condition.
+
 Pieces:
 
 - :class:`MemoryItem` - typed, with evidence references and a visible
