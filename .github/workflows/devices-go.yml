@@ -1,0 +1,52 @@
+name: devices-go
+
+on:
+  push:
+    branches: [main]
+    paths: ["devices/go/**", "schema/**", "noogenesis/**", "tests/cross/**", ".github/workflows/devices-go.yml"]
+  pull_request:
+    paths: ["devices/go/**", "schema/**", "noogenesis/**", "tests/cross/**", ".github/workflows/devices-go.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: devices/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: Smoke run
+        run: |
+          printf '%s\n' '{"id":"h1","source":"heartbeat","observed_at":0,"type":"heartbeat","entity":"e00"}' \
+                        '{"id":"h2","source":"heartbeat","observed_at":200,"type":"heartbeat","entity":"e00"}' > /tmp/e.jsonl
+          go run ./cmd/devrun -config host.example.json < /tmp/e.jsonl | tee /tmp/out.jsonl
+          grep -q '"type":"data_gap"' /tmp/out.jsonl
+          grep -q '"type":"escalation"' /tmp/out.jsonl
+          go run ./cmd/devbench -devices 1000 -events 100000 -workers 2 -inbox 65536
+
+  cross-language:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: go build -o /tmp/devrun ./cmd/devrun
+        working-directory: devices/go
+      - run: python -I tests/cross/check_watchdog.py /tmp/devrun --seeds 20
