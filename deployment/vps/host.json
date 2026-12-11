@@ -1,0 +1,31 @@
+{
+  "workers": 0,
+  "inbox_size": 64,
+  "restart_limit": 3,
+  "max_hops": 2,
+  "max_derived": 64,
+  "devices": [
+    {
+      "id": "vps-health-watch",
+      "kind": "watchdog",
+      "params": {
+        "expected_interval": 15,
+        "tolerance": 4,
+        "type": "heartbeat"
+      }
+    },
+    {
+      "id": "vps-health-escalation",
+      "kind": "threshold",
+      "params": {
+        "types": [
+          "major_anomaly",
+          "data_gap"
+        ],
+        "min_magnitude": 1,
+        "cooldown": 300,
+        "level": "local"
+      }
+    }
+  ]
+}

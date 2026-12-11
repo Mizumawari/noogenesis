@@ -1,0 +1,36 @@
+[Unit]
+Description=Noogenesis resident VPS devices (observe and advise only)
+After=local-fs.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=noogenesis
+Group=noogenesis
+WorkingDirectory=/opt/noogenesis
+StateDirectory=noogenesis-resident
+StateDirectoryMode=0700
+UMask=0077
+Environment=GOMAXPROCS=1
+Environment=GOMEMLIMIT=48MiB
+ExecStart=/usr/bin/python3 /opt/noogenesis/deployment/vps/resident.py --devrun /opt/noogenesis/bin/devrun --config /etc/noogenesis/host.json --probes /etc/noogenesis/probes.json --state /var/lib/noogenesis-resident
+Restart=always
+RestartSec=10
+TimeoutStopSec=25
+KillMode=mixed
+MemoryMax=128M
+CPUQuota=20%
+TasksMax=32
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
