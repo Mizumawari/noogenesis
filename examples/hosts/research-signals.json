@@ -1,0 +1,17 @@
+{
+  "_comment": "Health plus weak-signal detection. Per the P0 results, the rate rule is the default; the integrator is optional and must beat the rule on your own replay before you keep it.",
+  "critical_types": ["safety_violation"],
+  "max_hops": 2,
+  "devices": [
+    {"id": "heartbeats", "kind": "watchdog",
+     "params": {"expected_interval": 60, "tolerance": 3, "type": "heartbeat", "start": 0,
+                "expected": [{"source": "collector", "entity": "collector"}]}},
+    {"id": "major", "kind": "threshold",
+     "params": {"types": ["major_anomaly"], "min_magnitude": 3, "cooldown": 300, "level": "local"}},
+    {"id": "weak-signals", "kind": "rate",
+     "params": {"types": ["minor_anomaly"], "window": 120, "count": 4, "cooldown": 300, "level": "local"}},
+    {"id": "salience", "kind": "integrator", "state": "disabled",
+     "params": {"weights": {"major_anomaly": 1, "minor_anomaly": 1, "data_gap": 3.5},
+                "tau": 120, "threshold_on": 3, "threshold_off": 1, "cooldown": 300, "level": "local"}}
+  ]
+}

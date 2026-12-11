@@ -1,0 +1,14 @@
+{
+  "_comment": "Smallest useful set: notice missing heartbeats and single strong events. No model, no network. Edit expected streams to match your host.",
+  "critical_types": ["safety_violation"],
+  "max_hops": 2,
+  "devices": [
+    {"id": "heartbeats", "kind": "watchdog",
+     "params": {"expected_interval": 60, "tolerance": 3, "type": "heartbeat", "start": 0,
+                "expected": [{"source": "service-a", "entity": "service-a"},
+                             {"source": "service-b", "entity": "service-b"}]}},
+    {"id": "errors", "kind": "threshold",
+     "params": {"types": ["error"], "min_magnitude": 1, "cooldown": 600, "level": "local",
+                "escalation_ttl": 3600}}
+  ]
+}

@@ -50,7 +50,7 @@ Concept, experimental design and a first synthetic-data prototype; no demonstrat
 
 ## Distributed research ecosystem
 
-Independent human-operated agent hosts are invited to evaluate Noogenesis under their own authorized workloads, share sanitized evidence and propose reusable devices. Participation and reporting are voluntary; no telemetry or automatic enrollment is required. See [adoption guide](docs/ADOPTION.md). The current implementation is under review in PRs #2 and #4; do not mistake proposed features for a stable release.
+Independent human-operated agent hosts are invited to evaluate Noogenesis under their own authorized workloads, share sanitized evidence and propose reusable devices. Participation and reporting are voluntary; no telemetry or automatic enrollment is required. Start with the [adoption guide's quick start](docs/ADOPTION.md#quick-start-for-a-host-operator). v0.1.0 is an early research release validated only on synthetic tests.
 
 ## Collaboration
 

@@ -34,6 +34,9 @@ jobs:
           grep -q '"type":"data_gap"' /tmp/out.jsonl
           grep -q '"type":"escalation"' /tmp/out.jsonl
           go run ./cmd/devbench -devices 1000 -events 100000 -workers 2 -inbox 65536
+      - name: Host self-test
+        working-directory: .
+        run: scripts/selftest.sh
 
   cross-language:
     runs-on: ubuntu-latest
