@@ -279,11 +279,13 @@ def main(argv: list[str] | None = None) -> int:
         from . import gbc
         res["gbc"] = gbc.run(range(1000, 1000 + a.seeds))
         for name, cond in res["gbc"]["conditions"].items():
-            print(_table(f"offline GBC, {name} proposals per idle tick", cond["generators"],
-                         ["proposed", "useful", "precision", "coverage", "repeats"]))
-            for g in ("periodic", "random", "priority"):
-                print(f"gbc - {g}: useful {cond[f'gbc_minus_{g}_useful']}, "
-                      f"precision {cond[f'gbc_minus_{g}_precision']}")
+            print(_table(f"offline GBC scheduling, {name}", cond["generators"],
+                         ["proposed", "useful", "precision", "coverage", "scanned_per_tick",
+                          "work_per_tick", "cpu_ms_per_run"]))
+            for key, v in cond.items():
+                if key.endswith("_useful") or key == "indexed_equals_gbc":
+                    print(f"{key}: {v}")
+        print("peak KiB, one large run:", res["gbc"]["peak_kib_large_one_run"])
     if a.which in ("p3", "all"):
         from . import hypotheses
         res["p3"] = hypotheses.run(range(2000, 2000 + a.seeds))
