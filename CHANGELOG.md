@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **P1 feedback loop** (#8): typed outcomes, restart-safe interest state, offline replay; discounted UCB matched or beat the interest state.
+- **P2 offline scheduling** (#9, #10): attempts, verified results, durable runs; periodic review beat eligibility-ordered selection on large memories.
+- **P3 recombination** (#11, #12): new candidate hypotheses with a causal claim contract; a plain two-hop rule matched the full template set in most conditions.
+- **Components** (`noogenesis/components.py`, `docs/COMPONENTS.md`): versioned records, component and composition manifests, composition checks, conformance tests, adapters for P1/P2/P3, optional reference composition.
+
 ## v0.1.0 — 2026-12-11
 
 First tagged research release. Apache-2.0.

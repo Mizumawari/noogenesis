@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "optional-reference-p3-p1",
+  "components": [
+    {"id": "gen", "manifest": "p3.two_hop", "config": {"compute": 20}},
+    {"id": "sel", "manifest": "p1.interest_selector", "config": {"half_life": 40.0}}
+  ],
+  "connections": [
+    {"from": "host", "to": "gen", "kind": "evidence"},
+    {"from": "gen", "to": "sel", "kind": "candidate"},
+    {"from": "host", "to": "sel", "kind": "outcome"}
+  ],
+  "budgets": {"candidates_per_tick": 2, "max_work_per_tick": 100000},
+  "permissions": []
+}

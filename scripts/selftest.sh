@@ -48,6 +48,9 @@ check "process killed with SIGKILL (exit 137)" "[[ $code -eq 137 ]]"
 sort -u "$tmp/a.out" "$tmp/b.out" > "$tmp/union"; sort -u "$tmp/ref.out" > "$tmp/refu"
 check "resume after kill reproduces the uninterrupted output" "cmp -s $tmp/union $tmp/refu"
 check "resume report present" "grep -q '\"resumed\": true' $tmp/health.json"
+if command -v python3 >/dev/null; then
+  check "component conformance (Python)" "(cd $here && python3 -m noogenesis.components conformance >/dev/null)"
+fi
 
 if command -v flock >/dev/null; then
   ( flock -n 9 && sleep 2 ) 9>"$tmp/st/LOCK" &

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "name": "scheduler-only",
+  "components": [
+    {"id": "sched", "manifest": "p2.periodic_hashed", "config": {"k": 2}}
+  ],
+  "connections": [
+    {"from": "host", "to": "sched", "kind": "evidence"},
+    {"from": "host", "to": "sched", "kind": "outcome"}
+  ],
+  "budgets": {"candidates_per_tick": 2, "max_work_per_tick": 1000000},
+  "permissions": []
+}
