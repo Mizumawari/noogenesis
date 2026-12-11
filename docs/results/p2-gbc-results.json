@@ -5,10 +5,16 @@
       1019
     ],
     "ticks": 100,
+    "fixture_version": 3,
     "adjudication_delay": 3,
     "conditions": {
       "replay_k2": {
-        "history": "replay",
+        "history": {
+          "size": "small",
+          "prevalence": 1.0,
+          "mislead": 0.0,
+          "frozen": false
+        },
         "config": {
           "k": 2,
           "cooldown": 10,
@@ -17,94 +23,231 @@
           "max_attempts_per_item": 3
         },
         "generators": {
-          "none": {
-            "proposed": 0.0,
-            "completed": 0.0,
-            "precision": 0.0,
-            "coverage": 0.0,
-            "scanned_per_tick": 0.0,
-            "cpu_ms_per_run": 1.5,
+          "periodic": {
+            "proposed": 134.7,
+            "useful": 30.4,
+            "precision": 0.229,
+            "coverage": 0.926,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.7,
+            "work_per_tick": 159.1,
+            "cpu_ms_per_run": 8.9,
             "outstanding_at_end": 0
           },
-          "periodic": {
-            "proposed": 132.4,
-            "completed": 31.55,
-            "precision": 0.24,
-            "coverage": 0.929,
-            "scanned_per_tick": 11.7,
-            "cpu_ms_per_run": 5.8,
+          "periodic_hashed": {
+            "proposed": 136.2,
+            "useful": 31.15,
+            "precision": 0.231,
+            "coverage": 0.949,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.4,
+            "work_per_tick": 159.7,
+            "cpu_ms_per_run": 11.1,
             "outstanding_at_end": 0
           },
           "random": {
-            "proposed": 134.1,
-            "completed": 30.9,
-            "precision": 0.232,
-            "coverage": 0.911,
-            "scanned_per_tick": 13.0,
-            "cpu_ms_per_run": 8.2,
+            "proposed": 136.2,
+            "useful": 30.1,
+            "precision": 0.224,
+            "coverage": 0.917,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 12.7,
+            "work_per_tick": 159.7,
+            "cpu_ms_per_run": 10.7,
             "outstanding_at_end": 0
           },
           "priority": {
-            "proposed": 129.4,
-            "completed": 28.8,
-            "precision": 0.224,
-            "coverage": 0.848,
-            "scanned_per_tick": 23.7,
-            "cpu_ms_per_run": 7.7,
+            "proposed": 133.2,
+            "useful": 26.9,
+            "precision": 0.205,
+            "coverage": 0.818,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 24.7,
+            "work_per_tick": 158.0,
+            "cpu_ms_per_run": 10.5,
             "outstanding_at_end": 0
           },
           "eligible_random": {
-            "proposed": 104.9,
-            "completed": 33.1,
-            "precision": 0.319,
-            "coverage": 0.975,
-            "scanned_per_tick": 35.7,
-            "cpu_ms_per_run": 8.1,
+            "proposed": 104.0,
+            "useful": 32.3,
+            "precision": 0.318,
+            "coverage": 0.983,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.4,
+            "work_per_tick": 175.3,
+            "cpu_ms_per_run": 10.7,
             "outstanding_at_end": 0
           },
           "gbc": {
-            "proposed": 104.7,
-            "completed": 33.15,
-            "precision": 0.32,
-            "coverage": 0.976,
-            "scanned_per_tick": 35.8,
-            "cpu_ms_per_run": 6.5,
+            "proposed": 103.9,
+            "useful": 32.35,
+            "precision": 0.318,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.5,
+            "work_per_tick": 175.2,
+            "cpu_ms_per_run": 9.6,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 131.9,
+            "useful": 29.75,
+            "precision": 0.229,
+            "coverage": 0.905,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 19.8,
+            "work_per_tick": 157.5,
+            "cpu_ms_per_run": 10.4,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 104.0,
+            "useful": 32.35,
+            "precision": 0.318,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.4,
+            "work_per_tick": 175.3,
+            "cpu_ms_per_run": 9.6,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 109.8,
+            "useful": 32.4,
+            "precision": 0.301,
+            "coverage": 0.987,
+            "starved": {
+              "question": 0.016,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.6,
+            "work_per_tick": 179.0,
+            "cpu_ms_per_run": 10.2,
             "outstanding_at_end": 0
           },
           "gbc_indexed": {
-            "proposed": 104.7,
-            "completed": 33.15,
-            "precision": 0.32,
-            "coverage": 0.976,
-            "scanned_per_tick": 6.6,
-            "cpu_ms_per_run": 4.8,
+            "proposed": 103.9,
+            "useful": 32.35,
+            "precision": 0.318,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 8.0,
+            "work_per_tick": 98.7,
+            "cpu_ms_per_run": 9.6,
             "outstanding_at_end": 0
           }
         },
-        "gbc_minus_periodic_completed": [
-          1.6,
-          0.75,
-          2.4
+        "gbc_minus_periodic_useful": [
+          1.95,
+          1.1,
+          2.8
         ],
-        "gbc_minus_random_completed": [
-          2.25,
+        "gbc_minus_periodic_hashed_useful": [
           1.2,
-          3.2
+          0.45,
+          2.0
         ],
-        "gbc_minus_priority_completed": [
-          4.35,
-          3.35,
-          5.35
+        "gbc_minus_random_useful": [
+          2.25,
+          1.3,
+          3.25
         ],
-        "gbc_minus_eligible_random_completed": [
+        "gbc_minus_priority_useful": [
+          5.45,
+          4.3,
+          6.5
+        ],
+        "gbc_minus_eligible_random_useful": [
           0.05,
           0.0,
           0.15
         ],
+        "gbc_minus_adaptive_only_useful": [
+          2.6,
+          1.65,
+          3.55
+        ],
+        "gbc_minus_adaptive_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -0.05,
+          -0.15,
+          0.0
+        ],
+        "adaptive_minus_periodic_useful": [
+          1.95,
+          1.1,
+          2.8
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          1.2,
+          0.45,
+          2.0
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          0.05,
+          0.0,
+          0.15
+        ],
+        "adaptive_minus_gbc_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          2.6,
+          1.65,
+          3.55
+        ],
         "indexed_equals_gbc": true
       },
       "replay_k1": {
-        "history": "replay",
+        "history": {
+          "size": "small",
+          "prevalence": 1.0,
+          "mislead": 0.0,
+          "frozen": false
+        },
         "config": {
           "k": 1,
           "cooldown": 10,
@@ -113,94 +256,231 @@
           "max_attempts_per_item": 3
         },
         "generators": {
-          "none": {
-            "proposed": 0.0,
-            "completed": 0.0,
-            "precision": 0.0,
-            "coverage": 0.0,
-            "scanned_per_tick": 0.0,
-            "cpu_ms_per_run": 1.1,
-            "outstanding_at_end": 0
-          },
           "periodic": {
             "proposed": 100.0,
-            "completed": 32.25,
-            "precision": 0.323,
-            "coverage": 0.948,
+            "useful": 31.05,
+            "precision": 0.31,
+            "coverage": 0.941,
+            "starved": {
+              "question": 0.026,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.029
+            },
             "scanned_per_tick": 1.0,
-            "cpu_ms_per_run": 3.7,
+            "work_per_tick": 117.5,
+            "cpu_ms_per_run": 4.6,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 100.0,
+            "useful": 31.3,
+            "precision": 0.313,
+            "coverage": 0.952,
+            "starved": {
+              "question": 0.02,
+              "contradiction": 0.03,
+              "failed_hypothesis": 0.019
+            },
+            "scanned_per_tick": 1.0,
+            "work_per_tick": 117.5,
+            "cpu_ms_per_run": 6.1,
             "outstanding_at_end": 0
           },
           "random": {
             "proposed": 100.0,
-            "completed": 31.2,
-            "precision": 0.312,
-            "coverage": 0.917,
+            "useful": 30.8,
+            "precision": 0.308,
+            "coverage": 0.934,
+            "starved": {
+              "question": 0.041,
+              "contradiction": 0.045,
+              "failed_hypothesis": 0.028
+            },
             "scanned_per_tick": 1.3,
-            "cpu_ms_per_run": 5.4,
+            "work_per_tick": 117.5,
+            "cpu_ms_per_run": 5.9,
             "outstanding_at_end": 0
           },
           "priority": {
-            "proposed": 100.0,
-            "completed": 29.6,
-            "precision": 0.296,
-            "coverage": 0.866,
-            "scanned_per_tick": 12.7,
-            "cpu_ms_per_run": 6.4,
+            "proposed": 99.9,
+            "useful": 27.7,
+            "precision": 0.277,
+            "coverage": 0.834,
+            "starved": {
+              "question": 0.387,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 12.6,
+            "work_per_tick": 117.5,
+            "cpu_ms_per_run": 6.7,
             "outstanding_at_end": 0
           },
           "eligible_random": {
-            "proposed": 96.5,
-            "completed": 32.5,
-            "precision": 0.339,
-            "coverage": 0.956,
+            "proposed": 95.8,
+            "useful": 31.75,
+            "precision": 0.334,
+            "coverage": 0.964,
+            "starved": {
+              "question": 0.086,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.017
+            },
             "scanned_per_tick": 40.7,
-            "cpu_ms_per_run": 10.4,
+            "work_per_tick": 157.6,
+            "cpu_ms_per_run": 10.8,
             "outstanding_at_end": 0
           },
           "gbc": {
-            "proposed": 94.2,
-            "completed": 32.35,
-            "precision": 0.346,
-            "coverage": 0.952,
-            "scanned_per_tick": 42.3,
-            "cpu_ms_per_run": 8.8,
+            "proposed": 92.7,
+            "useful": 30.75,
+            "precision": 0.335,
+            "coverage": 0.931,
+            "starved": {
+              "question": 0.22,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 42.6,
+            "work_per_tick": 158.9,
+            "cpu_ms_per_run": 9.9,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 100.0,
+            "useful": 29.2,
+            "precision": 0.292,
+            "coverage": 0.879,
+            "starved": {
+              "question": 0.17,
+              "contradiction": 0.054,
+              "failed_hypothesis": 0.091
+            },
+            "scanned_per_tick": 6.6,
+            "work_per_tick": 117.5,
+            "cpu_ms_per_run": 8.6,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 95.3,
+            "useful": 31.7,
+            "precision": 0.335,
+            "coverage": 0.961,
+            "starved": {
+              "question": 0.105,
+              "contradiction": 0.025,
+              "failed_hypothesis": 0.006
+            },
+            "scanned_per_tick": 41.8,
+            "work_per_tick": 158.7,
+            "cpu_ms_per_run": 10.4,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 97.0,
+            "useful": 31.55,
+            "precision": 0.327,
+            "coverage": 0.955,
+            "starved": {
+              "question": 0.114,
+              "contradiction": 0.025,
+              "failed_hypothesis": 0.004
+            },
+            "scanned_per_tick": 42.4,
+            "work_per_tick": 159.5,
+            "cpu_ms_per_run": 10.5,
             "outstanding_at_end": 0
           },
           "gbc_indexed": {
-            "proposed": 94.2,
-            "completed": 32.35,
-            "precision": 0.346,
-            "coverage": 0.952,
-            "scanned_per_tick": 15.6,
-            "cpu_ms_per_run": 7.7,
+            "proposed": 92.7,
+            "useful": 30.75,
+            "precision": 0.335,
+            "coverage": 0.931,
+            "starved": {
+              "question": 0.22,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 16.5,
+            "work_per_tick": 87.1,
+            "cpu_ms_per_run": 10.8,
             "outstanding_at_end": 0
           }
         },
-        "gbc_minus_periodic_completed": [
-          0.1,
-          -0.8,
-          1.05
+        "gbc_minus_periodic_useful": [
+          -0.3,
+          -1.15,
+          0.55
         ],
-        "gbc_minus_random_completed": [
-          1.15,
-          0.5,
-          1.75
+        "gbc_minus_periodic_hashed_useful": [
+          -0.55,
+          -1.5,
+          0.35
         ],
-        "gbc_minus_priority_completed": [
-          2.75,
-          1.5,
+        "gbc_minus_random_useful": [
+          -0.05,
+          -1.05,
+          0.95
+        ],
+        "gbc_minus_priority_useful": [
+          3.05,
+          2.1,
           4.0
         ],
-        "gbc_minus_eligible_random_completed": [
-          -0.15,
+        "gbc_minus_eligible_random_useful": [
+          -1.0,
+          -1.5,
+          -0.5
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          1.55,
+          0.45,
+          2.5
+        ],
+        "gbc_minus_adaptive_useful": [
+          -0.95,
+          -1.55,
+          -0.45
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -0.8,
+          -1.3,
+          -0.35
+        ],
+        "adaptive_minus_periodic_useful": [
+          0.65,
+          -0.2,
+          1.55
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          0.4,
+          -0.35,
+          1.15
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -0.05,
           -0.5,
-          0.2
+          0.4
+        ],
+        "adaptive_minus_gbc_useful": [
+          0.95,
+          0.45,
+          1.55
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          2.5,
+          1.5,
+          3.45
         ],
         "indexed_equals_gbc": true
       },
       "frozen_k2": {
-        "history": "frozen",
+        "history": {
+          "size": "small",
+          "prevalence": 1.0,
+          "mislead": 0.0,
+          "frozen": true
+        },
         "config": {
           "k": 2,
           "cooldown": 10,
@@ -209,94 +489,231 @@
           "max_attempts_per_item": 3
         },
         "generators": {
-          "none": {
-            "proposed": 0.0,
-            "completed": 0.0,
-            "precision": 0.0,
-            "coverage": 0.0,
-            "scanned_per_tick": 0.0,
-            "cpu_ms_per_run": 1.5,
+          "periodic": {
+            "proposed": 134.0,
+            "useful": 30.05,
+            "precision": 0.225,
+            "coverage": 0.952,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 12.0,
+            "work_per_tick": 158.9,
+            "cpu_ms_per_run": 8.9,
             "outstanding_at_end": 0
           },
-          "periodic": {
-            "proposed": 133.6,
-            "completed": 30.15,
-            "precision": 0.228,
-            "coverage": 0.954,
-            "scanned_per_tick": 12.0,
-            "cpu_ms_per_run": 7.8,
+          "periodic_hashed": {
+            "proposed": 135.9,
+            "useful": 30.35,
+            "precision": 0.224,
+            "coverage": 0.962,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.8,
+            "work_per_tick": 159.7,
+            "cpu_ms_per_run": 11.2,
             "outstanding_at_end": 0
           },
           "random": {
             "proposed": 135.3,
-            "completed": 29.7,
+            "useful": 30.0,
             "precision": 0.222,
-            "coverage": 0.937,
-            "scanned_per_tick": 13.1,
+            "coverage": 0.95,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 13.0,
+            "work_per_tick": 159.4,
             "cpu_ms_per_run": 10.8,
             "outstanding_at_end": 0
           },
           "priority": {
-            "proposed": 131.2,
-            "completed": 27.4,
-            "precision": 0.212,
-            "coverage": 0.866,
-            "scanned_per_tick": 24.3,
-            "cpu_ms_per_run": 9.7,
-            "outstanding_at_end": 0
-          },
-          "eligible_random": {
-            "proposed": 101.4,
-            "completed": 31.3,
-            "precision": 0.314,
-            "coverage": 0.989,
-            "scanned_per_tick": 35.9,
+            "proposed": 131.7,
+            "useful": 27.05,
+            "precision": 0.206,
+            "coverage": 0.86,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 24.5,
+            "work_per_tick": 157.6,
             "cpu_ms_per_run": 10.2,
             "outstanding_at_end": 0
           },
-          "gbc": {
-            "proposed": 101.2,
-            "completed": 31.35,
-            "precision": 0.315,
-            "coverage": 0.99,
+          "eligible_random": {
+            "proposed": 101.8,
+            "useful": 31.1,
+            "precision": 0.309,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
             "scanned_per_tick": 35.9,
-            "cpu_ms_per_run": 9.4,
+            "work_per_tick": 177.0,
+            "cpu_ms_per_run": 11.3,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 101.8,
+            "useful": 31.1,
+            "precision": 0.309,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.1,
+            "work_per_tick": 177.0,
+            "cpu_ms_per_run": 9.7,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 132.1,
+            "useful": 28.65,
+            "precision": 0.218,
+            "coverage": 0.909,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 20.6,
+            "work_per_tick": 157.7,
+            "cpu_ms_per_run": 7.6,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 101.8,
+            "useful": 31.1,
+            "precision": 0.309,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.0,
+            "work_per_tick": 177.0,
+            "cpu_ms_per_run": 9.8,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 109.0,
+            "useful": 31.1,
+            "precision": 0.288,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.2,
+            "work_per_tick": 180.9,
+            "cpu_ms_per_run": 10.1,
             "outstanding_at_end": 0
           },
           "gbc_indexed": {
-            "proposed": 101.2,
-            "completed": 31.35,
-            "precision": 0.315,
-            "coverage": 0.99,
-            "scanned_per_tick": 5.8,
-            "cpu_ms_per_run": 7.3,
+            "proposed": 101.8,
+            "useful": 31.1,
+            "precision": 0.309,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 8.0,
+            "work_per_tick": 100.4,
+            "cpu_ms_per_run": 9.8,
             "outstanding_at_end": 0
           }
         },
-        "gbc_minus_periodic_completed": [
-          1.2,
-          0.7,
-          1.75
+        "gbc_minus_periodic_useful": [
+          1.05,
+          0.6,
+          1.55
         ],
-        "gbc_minus_random_completed": [
-          1.65,
+        "gbc_minus_periodic_hashed_useful": [
+          0.75,
+          0.4,
+          1.15
+        ],
+        "gbc_minus_random_useful": [
           1.1,
-          2.25
+          0.7,
+          1.6
         ],
-        "gbc_minus_priority_completed": [
-          3.95,
-          3.3,
-          4.7
+        "gbc_minus_priority_useful": [
+          4.05,
+          3.25,
+          4.9
         ],
-        "gbc_minus_eligible_random_completed": [
-          0.05,
+        "gbc_minus_eligible_random_useful": [
           0.0,
-          0.15
+          0.0,
+          0.0
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          2.45,
+          1.75,
+          3.15
+        ],
+        "gbc_minus_adaptive_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "adaptive_minus_periodic_useful": [
+          1.05,
+          0.6,
+          1.55
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          0.75,
+          0.4,
+          1.15
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "adaptive_minus_gbc_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          2.45,
+          1.75,
+          3.15
         ],
         "indexed_equals_gbc": true
       },
-      "large_k2": {
-        "history": "large",
+      "small-p1.0-m0.0_k2": {
+        "history": {
+          "size": "small",
+          "prevalence": 1.0,
+          "mislead": 0.0,
+          "frozen": false
+        },
         "config": {
           "k": 2,
           "cooldown": 10,
@@ -305,92 +722,1802 @@
           "max_attempts_per_item": 3
         },
         "generators": {
-          "none": {
-            "proposed": 0.0,
-            "completed": 0.0,
-            "precision": 0.0,
-            "coverage": 0.0,
-            "scanned_per_tick": 0.0,
-            "cpu_ms_per_run": 15.2,
+          "periodic": {
+            "proposed": 134.7,
+            "useful": 30.4,
+            "precision": 0.229,
+            "coverage": 0.926,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.7,
+            "work_per_tick": 159.1,
+            "cpu_ms_per_run": 8.3,
             "outstanding_at_end": 0
           },
-          "periodic": {
-            "proposed": 200.0,
-            "completed": 22.4,
-            "precision": 0.112,
-            "coverage": 0.293,
-            "scanned_per_tick": 2.0,
-            "cpu_ms_per_run": 23.8,
+          "periodic_hashed": {
+            "proposed": 136.2,
+            "useful": 31.15,
+            "precision": 0.231,
+            "coverage": 0.949,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.4,
+            "work_per_tick": 159.7,
+            "cpu_ms_per_run": 11.1,
             "outstanding_at_end": 0
           },
           "random": {
-            "proposed": 200.0,
-            "completed": 16.5,
-            "precision": 0.083,
-            "coverage": 0.219,
-            "scanned_per_tick": 2.1,
-            "cpu_ms_per_run": 40.7,
+            "proposed": 136.2,
+            "useful": 30.1,
+            "precision": 0.224,
+            "coverage": 0.917,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 12.7,
+            "work_per_tick": 159.7,
+            "cpu_ms_per_run": 9.9,
             "outstanding_at_end": 0
           },
           "priority": {
-            "proposed": 200.0,
-            "completed": 9.6,
-            "precision": 0.048,
-            "coverage": 0.125,
-            "scanned_per_tick": 34.7,
-            "cpu_ms_per_run": 38.6,
+            "proposed": 133.2,
+            "useful": 26.9,
+            "precision": 0.205,
+            "coverage": 0.818,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 24.7,
+            "work_per_tick": 158.0,
+            "cpu_ms_per_run": 8.8,
             "outstanding_at_end": 0
           },
           "eligible_random": {
-            "proposed": 200.0,
-            "completed": 19.35,
-            "precision": 0.097,
-            "coverage": 0.255,
-            "scanned_per_tick": 590.3,
-            "cpu_ms_per_run": 47.8,
+            "proposed": 104.0,
+            "useful": 32.3,
+            "precision": 0.318,
+            "coverage": 0.983,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.4,
+            "work_per_tick": 175.3,
+            "cpu_ms_per_run": 9.3,
             "outstanding_at_end": 0
           },
           "gbc": {
-            "proposed": 200.0,
-            "completed": 9.6,
-            "precision": 0.048,
-            "coverage": 0.125,
-            "scanned_per_tick": 595.1,
-            "cpu_ms_per_run": 44.7,
+            "proposed": 103.9,
+            "useful": 32.35,
+            "precision": 0.318,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.5,
+            "work_per_tick": 175.2,
+            "cpu_ms_per_run": 9.4,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 131.9,
+            "useful": 29.75,
+            "precision": 0.229,
+            "coverage": 0.905,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 19.8,
+            "work_per_tick": 157.5,
+            "cpu_ms_per_run": 9.7,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 104.0,
+            "useful": 32.35,
+            "precision": 0.318,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.4,
+            "work_per_tick": 175.3,
+            "cpu_ms_per_run": 9.1,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 109.8,
+            "useful": 32.4,
+            "precision": 0.301,
+            "coverage": 0.987,
+            "starved": {
+              "question": 0.016,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 36.6,
+            "work_per_tick": 179.0,
+            "cpu_ms_per_run": 10.2,
             "outstanding_at_end": 0
           },
           "gbc_indexed": {
-            "proposed": 200.0,
-            "completed": 9.6,
-            "precision": 0.048,
-            "coverage": 0.125,
-            "scanned_per_tick": 384.3,
-            "cpu_ms_per_run": 70.7,
+            "proposed": 103.9,
+            "useful": 32.35,
+            "precision": 0.318,
+            "coverage": 0.985,
+            "starved": {
+              "question": 0.027,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 8.0,
+            "work_per_tick": 98.7,
+            "cpu_ms_per_run": 9.7,
             "outstanding_at_end": 0
           }
         },
-        "gbc_minus_periodic_completed": [
-          -12.8,
-          -14.05,
-          -11.45
+        "gbc_minus_periodic_useful": [
+          1.95,
+          1.1,
+          2.8
         ],
-        "gbc_minus_random_completed": [
-          -6.9,
-          -9.25,
-          -4.75
+        "gbc_minus_periodic_hashed_useful": [
+          1.2,
+          0.45,
+          2.0
         ],
-        "gbc_minus_priority_completed": [
+        "gbc_minus_random_useful": [
+          2.25,
+          1.3,
+          3.25
+        ],
+        "gbc_minus_priority_useful": [
+          5.45,
+          4.3,
+          6.5
+        ],
+        "gbc_minus_eligible_random_useful": [
+          0.05,
+          0.0,
+          0.15
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          2.6,
+          1.65,
+          3.55
+        ],
+        "gbc_minus_adaptive_useful": [
           0.0,
           0.0,
           0.0
         ],
-        "gbc_minus_eligible_random_completed": [
-          -9.75,
-          -12.15,
-          -7.35
+        "gbc_minus_adaptive_audit_useful": [
+          -0.05,
+          -0.15,
+          0.0
+        ],
+        "adaptive_minus_periodic_useful": [
+          1.95,
+          1.1,
+          2.8
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          1.2,
+          0.45,
+          2.0
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          0.05,
+          0.0,
+          0.15
+        ],
+        "adaptive_minus_gbc_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          2.6,
+          1.65,
+          3.55
         ],
         "indexed_equals_gbc": true
+      },
+      "small-p1.0-m0.3_k2": {
+        "history": {
+          "size": "small",
+          "prevalence": 1.0,
+          "mislead": 0.3,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 147.6,
+            "useful": 22.9,
+            "precision": 0.157,
+            "coverage": 0.968,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.9,
+            "work_per_tick": 163.9,
+            "cpu_ms_per_run": 8.8,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 149.0,
+            "useful": 22.8,
+            "precision": 0.155,
+            "coverage": 0.964,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 11.8,
+            "work_per_tick": 164.4,
+            "cpu_ms_per_run": 12.0,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 148.3,
+            "useful": 22.35,
+            "precision": 0.153,
+            "coverage": 0.942,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 13.7,
+            "work_per_tick": 164.1,
+            "cpu_ms_per_run": 11.3,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 144.8,
+            "useful": 20.55,
+            "precision": 0.144,
+            "coverage": 0.872,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 27.9,
+            "work_per_tick": 162.3,
+            "cpu_ms_per_run": 9.3,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 122.5,
+            "useful": 22.8,
+            "precision": 0.19,
+            "coverage": 0.96,
+            "starved": {
+              "question": 0.049,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 43.7,
+            "work_per_tick": 193.8,
+            "cpu_ms_per_run": 7.8,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 122.2,
+            "useful": 22.75,
+            "precision": 0.189,
+            "coverage": 0.958,
+            "starved": {
+              "question": 0.063,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 44.0,
+            "work_per_tick": 193.3,
+            "cpu_ms_per_run": 7.2,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 143.3,
+            "useful": 21.8,
+            "precision": 0.154,
+            "coverage": 0.921,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 22.3,
+            "work_per_tick": 162.1,
+            "cpu_ms_per_run": 7.0,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 122.9,
+            "useful": 22.75,
+            "precision": 0.189,
+            "coverage": 0.958,
+            "starved": {
+              "question": 0.052,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 43.8,
+            "work_per_tick": 194.2,
+            "cpu_ms_per_run": 7.5,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 127.7,
+            "useful": 22.95,
+            "precision": 0.183,
+            "coverage": 0.966,
+            "starved": {
+              "question": 0.026,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 43.8,
+            "work_per_tick": 196.8,
+            "cpu_ms_per_run": 7.9,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 122.2,
+            "useful": 22.75,
+            "precision": 0.189,
+            "coverage": 0.958,
+            "starved": {
+              "question": 0.063,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 9.8,
+            "work_per_tick": 109.8,
+            "cpu_ms_per_run": 8.5,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -0.15,
+          -0.8,
+          0.4
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -0.05,
+          -0.7,
+          0.55
+        ],
+        "gbc_minus_random_useful": [
+          0.4,
+          -0.15,
+          0.9
+        ],
+        "gbc_minus_priority_useful": [
+          2.2,
+          1.3,
+          3.15
+        ],
+        "gbc_minus_eligible_random_useful": [
+          -0.05,
+          -0.2,
+          0.1
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          0.95,
+          0.1,
+          1.65
+        ],
+        "gbc_minus_adaptive_useful": [
+          0.0,
+          -0.25,
+          0.2
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -0.2,
+          -0.7,
+          0.15
+        ],
+        "adaptive_minus_periodic_useful": [
+          -0.15,
+          -0.6,
+          0.3
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -0.05,
+          -0.55,
+          0.5
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -0.05,
+          -0.2,
+          0.1
+        ],
+        "adaptive_minus_gbc_useful": [
+          0.0,
+          -0.2,
+          0.25
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          0.95,
+          0.3,
+          1.65
+        ],
+        "indexed_equals_gbc": true
+      },
+      "small-p0.25-m0.0_k2": {
+        "history": {
+          "size": "small",
+          "prevalence": 0.25,
+          "mislead": 0.0,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 167.7,
+            "useful": 9.25,
+            "precision": 0.056,
+            "coverage": 0.938,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 10.7,
+            "work_per_tick": 169.8,
+            "cpu_ms_per_run": 9.3,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 167.9,
+            "useful": 9.0,
+            "precision": 0.054,
+            "coverage": 0.909,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 10.7,
+            "work_per_tick": 169.9,
+            "cpu_ms_per_run": 9.2,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 167.6,
+            "useful": 8.35,
+            "precision": 0.05,
+            "coverage": 0.839,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 13.5,
+            "work_per_tick": 169.6,
+            "cpu_ms_per_run": 8.1,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 165.6,
+            "useful": 8.45,
+            "precision": 0.052,
+            "coverage": 0.855,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 32.3,
+            "work_per_tick": 168.5,
+            "cpu_ms_per_run": 8.3,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 149.3,
+            "useful": 8.7,
+            "precision": 0.059,
+            "coverage": 0.876,
+            "starved": {
+              "question": 0.11,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.048
+            },
+            "scanned_per_tick": 54.1,
+            "work_per_tick": 217.1,
+            "cpu_ms_per_run": 9.0,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 148.2,
+            "useful": 8.9,
+            "precision": 0.061,
+            "coverage": 0.9,
+            "starved": {
+              "question": 0.11,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.048
+            },
+            "scanned_per_tick": 54.3,
+            "work_per_tick": 216.1,
+            "cpu_ms_per_run": 9.0,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 165.7,
+            "useful": 8.35,
+            "precision": 0.051,
+            "coverage": 0.838,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 23.6,
+            "work_per_tick": 168.7,
+            "cpu_ms_per_run": 11.0,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 149.8,
+            "useful": 8.75,
+            "precision": 0.059,
+            "coverage": 0.881,
+            "starved": {
+              "question": 0.1,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.048
+            },
+            "scanned_per_tick": 54.1,
+            "work_per_tick": 217.3,
+            "cpu_ms_per_run": 11.7,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 153.4,
+            "useful": 8.7,
+            "precision": 0.057,
+            "coverage": 0.874,
+            "starved": {
+              "question": 0.081,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.048
+            },
+            "scanned_per_tick": 54.1,
+            "work_per_tick": 218.8,
+            "cpu_ms_per_run": 11.7,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 148.2,
+            "useful": 8.9,
+            "precision": 0.061,
+            "coverage": 0.9,
+            "starved": {
+              "question": 0.11,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.048
+            },
+            "scanned_per_tick": 11.9,
+            "work_per_tick": 119.5,
+            "cpu_ms_per_run": 9.6,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -0.35,
+          -0.65,
+          -0.05
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -0.1,
+          -0.4,
+          0.25
+        ],
+        "gbc_minus_random_useful": [
+          0.55,
+          0.15,
+          0.9
+        ],
+        "gbc_minus_priority_useful": [
+          0.45,
+          -0.05,
+          1.0
+        ],
+        "gbc_minus_eligible_random_useful": [
+          0.2,
+          0.05,
+          0.4
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          0.55,
+          0.1,
+          1.05
+        ],
+        "gbc_minus_adaptive_useful": [
+          0.15,
+          0.0,
+          0.3
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          0.2,
+          0.0,
+          0.45
+        ],
+        "adaptive_minus_periodic_useful": [
+          -0.5,
+          -0.8,
+          -0.2
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -0.25,
+          -0.5,
+          0.0
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          0.05,
+          0.0,
+          0.15
+        ],
+        "adaptive_minus_gbc_useful": [
+          -0.15,
+          -0.3,
+          0.0
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          0.4,
+          -0.05,
+          0.85
+        ],
+        "indexed_equals_gbc": true
+      },
+      "small-p0.25-m0.3_k2": {
+        "history": {
+          "size": "small",
+          "prevalence": 0.25,
+          "mislead": 0.3,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 170.3,
+            "useful": 7.3,
+            "precision": 0.043,
+            "coverage": 0.98,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 10.3,
+            "work_per_tick": 170.4,
+            "cpu_ms_per_run": 8.0,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 171.0,
+            "useful": 7.25,
+            "precision": 0.043,
+            "coverage": 0.972,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 10.2,
+            "work_per_tick": 170.6,
+            "cpu_ms_per_run": 9.3,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 171.1,
+            "useful": 7.0,
+            "precision": 0.041,
+            "coverage": 0.942,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 13.0,
+            "work_per_tick": 170.5,
+            "cpu_ms_per_run": 10.1,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 168.8,
+            "useful": 6.7,
+            "precision": 0.04,
+            "coverage": 0.878,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 32.8,
+            "work_per_tick": 169.4,
+            "cpu_ms_per_run": 9.9,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 153.8,
+            "useful": 6.6,
+            "precision": 0.043,
+            "coverage": 0.901,
+            "starved": {
+              "question": 0.056,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.072
+            },
+            "scanned_per_tick": 55.5,
+            "work_per_tick": 220.3,
+            "cpu_ms_per_run": 10.6,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 152.2,
+            "useful": 6.45,
+            "precision": 0.043,
+            "coverage": 0.883,
+            "starved": {
+              "question": 0.064,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.072
+            },
+            "scanned_per_tick": 55.9,
+            "work_per_tick": 219.3,
+            "cpu_ms_per_run": 8.5,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 168.6,
+            "useful": 6.65,
+            "precision": 0.04,
+            "coverage": 0.884,
+            "starved": {
+              "question": 0.0,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.0
+            },
+            "scanned_per_tick": 23.3,
+            "work_per_tick": 169.4,
+            "cpu_ms_per_run": 7.7,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 154.6,
+            "useful": 6.45,
+            "precision": 0.042,
+            "coverage": 0.878,
+            "starved": {
+              "question": 0.049,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.072
+            },
+            "scanned_per_tick": 55.8,
+            "work_per_tick": 220.8,
+            "cpu_ms_per_run": 9.3,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 158.6,
+            "useful": 6.7,
+            "precision": 0.043,
+            "coverage": 0.91,
+            "starved": {
+              "question": 0.008,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.01
+            },
+            "scanned_per_tick": 55.7,
+            "work_per_tick": 222.0,
+            "cpu_ms_per_run": 10.0,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 152.2,
+            "useful": 6.45,
+            "precision": 0.043,
+            "coverage": 0.883,
+            "starved": {
+              "question": 0.064,
+              "contradiction": 0.0,
+              "failed_hypothesis": 0.072
+            },
+            "scanned_per_tick": 12.1,
+            "work_per_tick": 120.3,
+            "cpu_ms_per_run": 10.8,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -0.85,
+          -1.55,
+          -0.3
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -0.8,
+          -1.55,
+          -0.2
+        ],
+        "gbc_minus_random_useful": [
+          -0.55,
+          -1.2,
+          0.0
+        ],
+        "gbc_minus_priority_useful": [
+          -0.25,
+          -1.1,
+          0.45
+        ],
+        "gbc_minus_eligible_random_useful": [
+          -0.15,
+          -0.4,
+          0.1
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          -0.2,
+          -0.9,
+          0.4
+        ],
+        "gbc_minus_adaptive_useful": [
+          0.0,
+          -0.2,
+          0.2
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -0.25,
+          -0.65,
+          0.1
+        ],
+        "adaptive_minus_periodic_useful": [
+          -0.85,
+          -1.45,
+          -0.35
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -0.8,
+          -1.45,
+          -0.3
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -0.15,
+          -0.35,
+          0.05
+        ],
+        "adaptive_minus_gbc_useful": [
+          0.0,
+          -0.2,
+          0.2
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          -0.2,
+          -0.8,
+          0.3
+        ],
+        "indexed_equals_gbc": true
+      },
+      "large-p1.0-m0.0_k2": {
+        "history": {
+          "size": "large",
+          "prevalence": 1.0,
+          "mislead": 0.0,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 200.0,
+            "useful": 107.45,
+            "precision": 0.537,
+            "coverage": 0.333,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.357,
+              "failed_hypothesis": 0.586
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 33.8,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 200.0,
+            "useful": 88.25,
+            "precision": 0.441,
+            "coverage": 0.274,
+            "starved": {
+              "question": 0.611,
+              "contradiction": 0.664,
+              "failed_hypothesis": 0.707
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 68.7,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 200.0,
+            "useful": 81.1,
+            "precision": 0.405,
+            "coverage": 0.252,
+            "starved": {
+              "question": 0.704,
+              "contradiction": 0.697,
+              "failed_hypothesis": 0.686
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 43.3,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 200.0,
+            "useful": 69.0,
+            "precision": 0.345,
+            "coverage": 0.214,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.229,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 26.3,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 40.6,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 200.0,
+            "useful": 103.05,
+            "precision": 0.515,
+            "coverage": 0.32,
+            "starved": {
+              "question": 0.745,
+              "contradiction": 0.547,
+              "failed_hypothesis": 0.714
+            },
+            "scanned_per_tick": 549.2,
+            "work_per_tick": 1264.2,
+            "cpu_ms_per_run": 58.2,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 200.0,
+            "useful": 69.0,
+            "precision": 0.345,
+            "coverage": 0.214,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.229,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 564.3,
+            "work_per_tick": 1279.3,
+            "cpu_ms_per_run": 68.9,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 200.0,
+            "useful": 62.65,
+            "precision": 0.313,
+            "coverage": 0.194,
+            "starved": {
+              "question": 0.859,
+              "contradiction": 0.603,
+              "failed_hypothesis": 0.894
+            },
+            "scanned_per_tick": 12.8,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 48.2,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 200.0,
+            "useful": 71.4,
+            "precision": 0.357,
+            "coverage": 0.222,
+            "starved": {
+              "question": 0.845,
+              "contradiction": 0.717,
+              "failed_hypothesis": 0.768
+            },
+            "scanned_per_tick": 562.3,
+            "work_per_tick": 1277.3,
+            "cpu_ms_per_run": 78.7,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 200.0,
+            "useful": 72.2,
+            "precision": 0.361,
+            "coverage": 0.224,
+            "starved": {
+              "question": 0.83,
+              "contradiction": 0.712,
+              "failed_hypothesis": 0.77
+            },
+            "scanned_per_tick": 562.1,
+            "work_per_tick": 1277.1,
+            "cpu_ms_per_run": 64.4,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -38.45,
+          -42.7,
+          -34.35
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -19.25,
+          -23.0,
+          -15.4
+        ],
+        "gbc_minus_random_useful": [
+          -12.1,
+          -16.05,
+          -7.9
+        ],
+        "gbc_minus_priority_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_eligible_random_useful": [
+          -34.05,
+          -38.55,
+          -29.5
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          6.35,
+          2.9,
+          10.0
+        ],
+        "gbc_minus_adaptive_useful": [
+          -2.4,
+          -6.6,
+          1.95
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -3.2,
+          -7.3,
+          0.95
+        ],
+        "adaptive_minus_periodic_useful": [
+          -36.05,
+          -39.7,
+          -32.4
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -16.85,
+          -20.65,
+          -13.05
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -31.65,
+          -35.25,
+          -27.85
+        ],
+        "adaptive_minus_gbc_useful": [
+          2.4,
+          -1.95,
+          6.6
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          8.75,
+          4.9,
+          12.45
+        ]
+      },
+      "large-p1.0-m0.3_k2": {
+        "history": {
+          "size": "large",
+          "prevalence": 1.0,
+          "mislead": 0.3,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 200.0,
+            "useful": 78.5,
+            "precision": 0.392,
+            "coverage": 0.331,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.278,
+              "failed_hypothesis": 0.634
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 24.5,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 200.0,
+            "useful": 64.4,
+            "precision": 0.322,
+            "coverage": 0.272,
+            "starved": {
+              "question": 0.637,
+              "contradiction": 0.64,
+              "failed_hypothesis": 0.704
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 62.3,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 200.0,
+            "useful": 59.0,
+            "precision": 0.295,
+            "coverage": 0.249,
+            "starved": {
+              "question": 0.693,
+              "contradiction": 0.683,
+              "failed_hypothesis": 0.703
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 43.4,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 200.0,
+            "useful": 41.75,
+            "precision": 0.209,
+            "coverage": 0.176,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.34,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 30.7,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 47.1,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 200.0,
+            "useful": 74.8,
+            "precision": 0.374,
+            "coverage": 0.316,
+            "starved": {
+              "question": 0.735,
+              "contradiction": 0.543,
+              "failed_hypothesis": 0.724
+            },
+            "scanned_per_tick": 562.8,
+            "work_per_tick": 1277.8,
+            "cpu_ms_per_run": 60.5,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 200.0,
+            "useful": 41.75,
+            "precision": 0.209,
+            "coverage": 0.176,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.34,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 578.2,
+            "work_per_tick": 1293.2,
+            "cpu_ms_per_run": 61.3,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 200.0,
+            "useful": 41.05,
+            "precision": 0.205,
+            "coverage": 0.173,
+            "starved": {
+              "question": 0.871,
+              "contradiction": 0.702,
+              "failed_hypothesis": 0.866
+            },
+            "scanned_per_tick": 12.4,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 57.4,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 200.0,
+            "useful": 47.9,
+            "precision": 0.239,
+            "coverage": 0.202,
+            "starved": {
+              "question": 0.832,
+              "contradiction": 0.76,
+              "failed_hypothesis": 0.797
+            },
+            "scanned_per_tick": 574.7,
+            "work_per_tick": 1289.7,
+            "cpu_ms_per_run": 70.3,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 200.0,
+            "useful": 46.3,
+            "precision": 0.231,
+            "coverage": 0.195,
+            "starved": {
+              "question": 0.857,
+              "contradiction": 0.744,
+              "failed_hypothesis": 0.791
+            },
+            "scanned_per_tick": 575.6,
+            "work_per_tick": 1290.6,
+            "cpu_ms_per_run": 71.4,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -36.75,
+          -39.7,
+          -34.0
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -22.65,
+          -26.15,
+          -19.2
+        ],
+        "gbc_minus_random_useful": [
+          -17.25,
+          -20.35,
+          -14.15
+        ],
+        "gbc_minus_priority_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_eligible_random_useful": [
+          -33.05,
+          -36.75,
+          -29.4
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          0.7,
+          -1.95,
+          3.3
+        ],
+        "gbc_minus_adaptive_useful": [
+          -6.15,
+          -9.5,
+          -2.65
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -4.55,
+          -8.3,
+          -1.0
+        ],
+        "adaptive_minus_periodic_useful": [
+          -30.6,
+          -34.1,
+          -27.15
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -16.5,
+          -19.6,
+          -13.75
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -26.9,
+          -29.85,
+          -23.9
+        ],
+        "adaptive_minus_gbc_useful": [
+          6.15,
+          2.65,
+          9.5
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          6.85,
+          5.45,
+          8.3
+        ]
+      },
+      "large-p0.25-m0.0_k2": {
+        "history": {
+          "size": "large",
+          "prevalence": 0.25,
+          "mislead": 0.0,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 200.0,
+            "useful": 30.0,
+            "precision": 0.15,
+            "coverage": 0.308,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.123,
+              "failed_hypothesis": 0.725
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 30.2,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 200.0,
+            "useful": 24.45,
+            "precision": 0.122,
+            "coverage": 0.252,
+            "starved": {
+              "question": 0.639,
+              "contradiction": 0.675,
+              "failed_hypothesis": 0.7
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 53.0,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 200.0,
+            "useful": 21.9,
+            "precision": 0.11,
+            "coverage": 0.226,
+            "starved": {
+              "question": 0.705,
+              "contradiction": 0.693,
+              "failed_hypothesis": 0.718
+            },
+            "scanned_per_tick": 2.1,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 34.0,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 200.0,
+            "useful": 12.0,
+            "precision": 0.06,
+            "coverage": 0.124,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.45,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 34.6,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 44.1,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 200.0,
+            "useful": 25.55,
+            "precision": 0.128,
+            "coverage": 0.263,
+            "starved": {
+              "question": 0.747,
+              "contradiction": 0.61,
+              "failed_hypothesis": 0.753
+            },
+            "scanned_per_tick": 588.3,
+            "work_per_tick": 1303.3,
+            "cpu_ms_per_run": 48.7,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 200.0,
+            "useful": 12.0,
+            "precision": 0.06,
+            "coverage": 0.124,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.45,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 594.3,
+            "work_per_tick": 1309.3,
+            "cpu_ms_per_run": 48.3,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 200.0,
+            "useful": 12.3,
+            "precision": 0.061,
+            "coverage": 0.127,
+            "starved": {
+              "question": 0.886,
+              "contradiction": 0.8,
+              "failed_hypothesis": 0.866
+            },
+            "scanned_per_tick": 12.7,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 36.9,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 200.0,
+            "useful": 13.45,
+            "precision": 0.067,
+            "coverage": 0.139,
+            "starved": {
+              "question": 0.872,
+              "contradiction": 0.803,
+              "failed_hypothesis": 0.857
+            },
+            "scanned_per_tick": 593.1,
+            "work_per_tick": 1308.1,
+            "cpu_ms_per_run": 50.8,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 200.0,
+            "useful": 13.6,
+            "precision": 0.068,
+            "coverage": 0.14,
+            "starved": {
+              "question": 0.87,
+              "contradiction": 0.795,
+              "failed_hypothesis": 0.852
+            },
+            "scanned_per_tick": 593.0,
+            "work_per_tick": 1308.0,
+            "cpu_ms_per_run": 53.1,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -18.0,
+          -20.3,
+          -15.9
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -12.45,
+          -14.55,
+          -10.4
+        ],
+        "gbc_minus_random_useful": [
+          -9.9,
+          -12.1,
+          -7.85
+        ],
+        "gbc_minus_priority_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_eligible_random_useful": [
+          -13.55,
+          -15.6,
+          -11.45
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          -0.3,
+          -1.5,
+          0.95
+        ],
+        "gbc_minus_adaptive_useful": [
+          -1.45,
+          -3.15,
+          0.1
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -1.6,
+          -3.05,
+          -0.05
+        ],
+        "adaptive_minus_periodic_useful": [
+          -16.55,
+          -19.35,
+          -13.9
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -11.0,
+          -12.75,
+          -9.15
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -12.1,
+          -14.7,
+          -9.7
+        ],
+        "adaptive_minus_gbc_useful": [
+          1.45,
+          -0.1,
+          3.15
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          1.15,
+          -0.05,
+          2.5
+        ]
+      },
+      "large-p0.25-m0.3_k2": {
+        "history": {
+          "size": "large",
+          "prevalence": 0.25,
+          "mislead": 0.3,
+          "frozen": false
+        },
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "periodic": {
+            "proposed": 200.0,
+            "useful": 23.5,
+            "precision": 0.118,
+            "coverage": 0.312,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.053,
+              "failed_hypothesis": 0.711
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 26.1,
+            "outstanding_at_end": 0
+          },
+          "periodic_hashed": {
+            "proposed": 200.0,
+            "useful": 19.0,
+            "precision": 0.095,
+            "coverage": 0.251,
+            "starved": {
+              "question": 0.626,
+              "contradiction": 0.665,
+              "failed_hypothesis": 0.682
+            },
+            "scanned_per_tick": 2.0,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 70.4,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 200.0,
+            "useful": 16.5,
+            "precision": 0.083,
+            "coverage": 0.218,
+            "starved": {
+              "question": 0.691,
+              "contradiction": 0.711,
+              "failed_hypothesis": 0.71
+            },
+            "scanned_per_tick": 2.1,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 53.9,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 200.0,
+            "useful": 7.9,
+            "precision": 0.04,
+            "coverage": 0.105,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.482,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 34.9,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 39.6,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 200.0,
+            "useful": 19.25,
+            "precision": 0.096,
+            "coverage": 0.256,
+            "starved": {
+              "question": 0.755,
+              "contradiction": 0.579,
+              "failed_hypothesis": 0.746
+            },
+            "scanned_per_tick": 590.8,
+            "work_per_tick": 1305.8,
+            "cpu_ms_per_run": 52.3,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 200.0,
+            "useful": 7.9,
+            "precision": 0.04,
+            "coverage": 0.105,
+            "starved": {
+              "question": 1.0,
+              "contradiction": 0.482,
+              "failed_hypothesis": 1.0
+            },
+            "scanned_per_tick": 596.0,
+            "work_per_tick": 1311.0,
+            "cpu_ms_per_run": 49.0,
+            "outstanding_at_end": 0
+          },
+          "adaptive_only": {
+            "proposed": 200.0,
+            "useful": 9.05,
+            "precision": 0.045,
+            "coverage": 0.12,
+            "starved": {
+              "question": 0.867,
+              "contradiction": 0.86,
+              "failed_hypothesis": 0.859
+            },
+            "scanned_per_tick": 12.6,
+            "work_per_tick": 715.0,
+            "cpu_ms_per_run": 42.9,
+            "outstanding_at_end": 0
+          },
+          "adaptive": {
+            "proposed": 200.0,
+            "useful": 11.2,
+            "precision": 0.056,
+            "coverage": 0.148,
+            "starved": {
+              "question": 0.851,
+              "contradiction": 0.872,
+              "failed_hypothesis": 0.81
+            },
+            "scanned_per_tick": 594.2,
+            "work_per_tick": 1309.2,
+            "cpu_ms_per_run": 56.8,
+            "outstanding_at_end": 0
+          },
+          "adaptive_audit": {
+            "proposed": 200.0,
+            "useful": 11.0,
+            "precision": 0.055,
+            "coverage": 0.145,
+            "starved": {
+              "question": 0.849,
+              "contradiction": 0.842,
+              "failed_hypothesis": 0.818
+            },
+            "scanned_per_tick": 594.5,
+            "work_per_tick": 1309.5,
+            "cpu_ms_per_run": 54.6,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -15.6,
+          -17.2,
+          -13.95
+        ],
+        "gbc_minus_periodic_hashed_useful": [
+          -11.1,
+          -13.05,
+          -9.25
+        ],
+        "gbc_minus_random_useful": [
+          -8.6,
+          -10.75,
+          -6.4
+        ],
+        "gbc_minus_priority_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_eligible_random_useful": [
+          -11.35,
+          -12.95,
+          -9.75
+        ],
+        "gbc_minus_adaptive_only_useful": [
+          -1.15,
+          -2.5,
+          0.2
+        ],
+        "gbc_minus_adaptive_useful": [
+          -3.3,
+          -5.15,
+          -1.45
+        ],
+        "gbc_minus_adaptive_audit_useful": [
+          -3.1,
+          -5.15,
+          -1.4
+        ],
+        "adaptive_minus_periodic_useful": [
+          -12.3,
+          -14.15,
+          -10.55
+        ],
+        "adaptive_minus_periodic_hashed_useful": [
+          -7.8,
+          -9.85,
+          -5.7
+        ],
+        "adaptive_minus_eligible_random_useful": [
+          -8.05,
+          -10.2,
+          -6.05
+        ],
+        "adaptive_minus_gbc_useful": [
+          3.3,
+          1.45,
+          5.15
+        ],
+        "adaptive_minus_adaptive_only_useful": [
+          2.15,
+          1.3,
+          3.05
+        ]
       }
+    },
+    "peak_kib_large_one_run": {
+      "periodic": 758.7,
+      "periodic_hashed": 827.5,
+      "random": 760.5,
+      "priority": 746.5,
+      "eligible_random": 760.9,
+      "gbc": 744.8,
+      "adaptive_only": 763.3,
+      "adaptive": 757.4,
+      "adaptive_audit": 758.9
     }
   }
 }

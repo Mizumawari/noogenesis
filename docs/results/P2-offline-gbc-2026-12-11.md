@@ -1,68 +1,77 @@
-# P2: offline endogenous scheduling of stored items (GBC), v2 (2026-12-11)
+# P2: offline endogenous scheduling of stored items (GBC), v3 (2026-12-11)
 
-Follows the review on PR #9. Code: `noogenesis/gbc.py`.
-Reproduce: `python -m noogenesis.experiments gbc --seeds 20 --json docs/results/p2-gbc-results.json` (seeds 1000–1019, about 10 s).
+Follows the reviews on PR #9 and #10. Code: `noogenesis/gbc.py`.
+Reproduce: `python -m noogenesis.experiments gbc --seeds 20 --json docs/results/p2-gbc-results.json` (seeds 1000–1019, about 60 s on 2 cores).
 
-## Scope
+## Scope and status
 
-Endogenous **scheduling**: on idle ticks with a fixed budget, choose which stored item (stale question, contradiction pair, failed hypothesis with a revisit condition) to propose for re-examination. It does not generate new hypotheses or relations, and never executes anything.
+Endogenous **scheduling** of stored items (stale questions, contradiction pairs, failed hypotheses with revisit conditions): which one to propose for re-examination on an idle tick. It does not generate new hypotheses, executes nothing, and is **not host-ready**: `run_durable` is a synthetic transaction for crash tests, not host delivery or an outbox; result authentication is a reporter allowlist, not an authenticated adapter.
 
-## What changed after review
+## What changed after the PR #10 review
 
-- Typed identity: explicit item `id` and `revision`; identical re-add = duplicate, higher revision replaces, otherwise conflict. Lexically similar texts under different ids are counted, never merged; normalisation keeps punctuation such as `-`, `<`, `>`.
-- Attempts: each proposal is an attempt with a unique id, bound to item and memory revision, carrying the test specification and evidence refs. One idempotent result API with terminal states: completed, not_useful, late (after expiry, never counts), superseded (item resolved or revised while pending), expired; duplicates, conflicts and unknown attempts are reported.
-- Shared lifecycle for every generator: suppression, one pending attempt per item, cooldown, per-item attempt cap, back-pressure. Strict config validation (`ttl ≥ 1`, cap ≥ 1, ints only), bounds on memory, evidence refs, suppression and retained attempts.
-- Durable run: memory, ledger, pending deliveries, stats and tick committed atomically once per tick under a single-writer lock, bound to the run (generator, seed, history, config). Real SIGKILL before/after the replace at 4 ticks, for 3 generators, resumes to the uninterrupted result (for `gbc_indexed` the scan-dependent diagnostics may differ after the index is rebuilt; decisions do not).
-- Fair comparison: equal proposal ceiling and the same lifecycle for all; an eligibility-only ablation (`eligible_random`); a due-time index (`gbc_indexed`) verified to make identical selections; a drain window so nothing is outstanding at the end; coverage counts only opportunities that open before the horizon; measured items scanned per tick and CPU time.
-- Histories: `replay` (prerecorded observations revealed as the clock passes them), `frozen` (all evidence before the start; nothing new), `large` (600 items, 25% of the opportunity rate, 30% misleading conditions). All parameters fixed before the first run on these seeds.
+- Revision policy: a higher revision reopens an item (old resolution kept as a tombstone), restarts its per-revision cap and cooldown, and supersedes a pending attempt on the old revision. Suppression is by id and survives revisions; suppressing cancels a pending attempt. Attempt ids `<run>:<item>:r<rev>:a<n>` are never reused; only the item revision binds an attempt (other memory changes do not invalidate it).
+- Results only as `VerifiedResult`: allowlisted reporter, non-empty evidence, run namespace, causal bounds (after the proposal, not after "now"). Useful does not imply resolved (`resolves_item`). Conflicting duplicates, including late ones, are reported; trimmed ids report `unknown_after_retention`.
+- `gbc_indexed` is marked experimental. It rebuilds when memory or suppression changes, consumes evidence by watermark (so k=0, back-pressure or skipped ticks cannot lose evidence), and compacts its heap. It is tested equal to the full scan under dynamic inserts, revisions, suppression toggles, skipped ticks and back-pressure (12 random scenarios) and on fixtures, which is not a general proof.
+- Run state is validated for shape, types, bounds and cross-field consistency (pending references, attempt id ↔ item/revision, queue ↔ pending attempts, tick ↔ next_tick, fixture version, run binding), validated again before every commit, and size-capped. A missing state is an error unless `create=True`. 12 adversarial state mutations fail closed.
+- Research: factorial fixture (size 60/600 × opportunity prevalence 1.0/0.25 × misleading conditions 0/0.3; cells share the same items and evidence per seed), an adaptive selector (discounted per-kind success, optimistic cold start, γ 0.98) with and without eligibility and with a bounded audit sample, periodic review in hashed order (id order groups items by kind in this fixture), starvation by kind, scan/work/CPU and peak memory. All fixed before the first run on these seeds.
 
-## Results (20 histories, 100 ticks + drain)
+## Results: useful tests found (mean of 20 paired histories, 100 ticks + drain, k=2 unless noted)
 
-| condition | generator | proposed | completed | precision | coverage | scanned/tick | CPU ms/run |
-|---|---|---|---|---|---|---|---|
-| replay_k2 | periodic | 132.4 | 31.55 | 0.24 | 0.929 | 11.7 | 5.8 |
-| replay_k2 | random | 134.1 | 30.9 | 0.232 | 0.911 | 13.0 | 8.2 |
-| replay_k2 | priority | 129.4 | 28.8 | 0.224 | 0.848 | 23.7 | 7.7 |
-| replay_k2 | eligible_random | 104.9 | 33.1 | 0.319 | 0.975 | 35.7 | 8.1 |
-| replay_k2 | gbc | 104.7 | 33.15 | 0.32 | 0.976 | 35.8 | 6.5 |
-| replay_k2 | gbc_indexed | 104.7 | 33.15 | 0.32 | 0.976 | 6.6 | 4.8 |
-| replay_k1 | periodic | 100.0 | 32.25 | 0.323 | 0.948 | 1.0 | 3.7 |
-| replay_k1 | random | 100.0 | 31.2 | 0.312 | 0.917 | 1.3 | 5.4 |
-| replay_k1 | priority | 100.0 | 29.6 | 0.296 | 0.866 | 12.7 | 6.4 |
-| replay_k1 | eligible_random | 96.5 | 32.5 | 0.339 | 0.956 | 40.7 | 10.4 |
-| replay_k1 | gbc | 94.2 | 32.35 | 0.346 | 0.952 | 42.3 | 8.8 |
-| replay_k1 | gbc_indexed | 94.2 | 32.35 | 0.346 | 0.952 | 15.6 | 7.7 |
-| frozen_k2 | periodic | 133.6 | 30.15 | 0.228 | 0.954 | 12.0 | 7.8 |
-| frozen_k2 | random | 135.3 | 29.7 | 0.222 | 0.937 | 13.1 | 10.8 |
-| frozen_k2 | priority | 131.2 | 27.4 | 0.212 | 0.866 | 24.3 | 9.7 |
-| frozen_k2 | eligible_random | 101.4 | 31.3 | 0.314 | 0.989 | 35.9 | 10.2 |
-| frozen_k2 | gbc | 101.2 | 31.35 | 0.315 | 0.99 | 35.9 | 9.4 |
-| frozen_k2 | gbc_indexed | 101.2 | 31.35 | 0.315 | 0.99 | 5.8 | 7.3 |
-| large_k2 | periodic | 200.0 | 22.4 | 0.112 | 0.293 | 2.0 | 23.8 |
-| large_k2 | random | 200.0 | 16.5 | 0.083 | 0.219 | 2.1 | 40.7 |
-| large_k2 | priority | 200.0 | 9.6 | 0.048 | 0.125 | 34.7 | 38.6 |
-| large_k2 | eligible_random | 200.0 | 19.35 | 0.097 | 0.255 | 590.3 | 47.8 |
-| large_k2 | gbc | 200.0 | 9.6 | 0.048 | 0.125 | 595.1 | 44.7 |
-| large_k2 | gbc_indexed | 200.0 | 9.6 | 0.048 | 0.125 | 384.3 | 70.7 |
+| condition | periodic | periodic_hashed | random | priority | eligible_random | gbc | adaptive_only | adaptive | adaptive_audit |
+|---|---|---|---|---|---|---|---|---|---|
+| replay_k2 | 30.4 | 31.15 | 30.1 | 26.9 | 32.3 | 32.35 | 29.75 | 32.35 | 32.4 |
+| replay_k1 | 31.05 | 31.3 | 30.8 | 27.7 | 31.75 | 30.75 | 29.2 | 31.7 | 31.55 |
+| frozen_k2 | 30.05 | 30.35 | 30.0 | 27.05 | 31.1 | 31.1 | 28.65 | 31.1 | 31.1 |
+| small-p1.0-m0.0_k2 | 30.4 | 31.15 | 30.1 | 26.9 | 32.3 | 32.35 | 29.75 | 32.35 | 32.4 |
+| small-p1.0-m0.3_k2 | 22.9 | 22.8 | 22.35 | 20.55 | 22.8 | 22.75 | 21.8 | 22.75 | 22.95 |
+| small-p0.25-m0.0_k2 | 9.25 | 9.0 | 8.35 | 8.45 | 8.7 | 8.9 | 8.35 | 8.75 | 8.7 |
+| small-p0.25-m0.3_k2 | 7.3 | 7.25 | 7.0 | 6.7 | 6.6 | 6.45 | 6.65 | 6.45 | 6.7 |
+| large-p1.0-m0.0_k2 | 107.45 | 88.25 | 81.1 | 69.0 | 103.05 | 69.0 | 62.65 | 71.4 | 72.2 |
+| large-p1.0-m0.3_k2 | 78.5 | 64.4 | 59.0 | 41.75 | 74.8 | 41.75 | 41.05 | 47.9 | 46.3 |
+| large-p0.25-m0.0_k2 | 30.0 | 24.45 | 21.9 | 12.0 | 25.55 | 12.0 | 12.3 | 13.45 | 13.6 |
+| large-p0.25-m0.3_k2 | 23.5 | 19.0 | 16.5 | 7.9 | 19.25 | 7.9 | 9.05 | 11.2 | 11.0 |
 
-GBC minus baseline, completed tests (paired, 95% CI):
+Paired differences (95% CI):
 
-| condition | − periodic | − random | − priority | − eligible_random |
+| condition | gbc − periodic (hashed) | adaptive − periodic (hashed) | adaptive − gbc | adaptive − eligible_random |
 |---|---|---|---|---|
-| replay_k2 | +1.6 [+0.75, +2.4] | +2.25 [+1.2, +3.2] | +4.35 [+3.35, +5.35] | +0.05 [+0.0, +0.15] |
-| replay_k1 | +0.1 [-0.8, +1.05] | +1.15 [+0.5, +1.75] | +2.75 [+1.5, +4.0] | -0.15 [-0.5, +0.2] |
-| frozen_k2 | +1.2 [+0.7, +1.75] | +1.65 [+1.1, +2.25] | +3.95 [+3.3, +4.7] | +0.05 [+0.0, +0.15] |
-| large_k2 | -12.8 [-14.05, -11.45] | -6.9 [-9.25, -4.75] | +0.0 [+0.0, +0.0] | -9.75 [-12.15, -7.35] |
+| replay_k2 | +1.2 [+0.45, +2.0] | +1.2 [+0.45, +2.0] | +0.0 [+0.0, +0.0] | +0.05 [+0.0, +0.15] |
+| replay_k1 | -0.55 [-1.5, +0.35] | +0.4 [-0.35, +1.15] | +0.95 [+0.45, +1.55] | -0.05 [-0.5, +0.4] |
+| frozen_k2 | +0.75 [+0.4, +1.15] | +0.75 [+0.4, +1.15] | +0.0 [+0.0, +0.0] | +0.0 [+0.0, +0.0] |
+| small-p1.0-m0.0_k2 | +1.2 [+0.45, +2.0] | +1.2 [+0.45, +2.0] | +0.0 [+0.0, +0.0] | +0.05 [+0.0, +0.15] |
+| small-p1.0-m0.3_k2 | -0.05 [-0.7, +0.55] | -0.05 [-0.55, +0.5] | +0.0 [-0.2, +0.25] | -0.05 [-0.2, +0.1] |
+| small-p0.25-m0.0_k2 | -0.1 [-0.4, +0.25] | -0.25 [-0.5, +0.0] | -0.15 [-0.3, +0.0] | +0.05 [+0.0, +0.15] |
+| small-p0.25-m0.3_k2 | -0.8 [-1.55, -0.2] | -0.8 [-1.45, -0.3] | +0.0 [-0.2, +0.2] | -0.15 [-0.35, +0.05] |
+| large-p1.0-m0.0_k2 | -19.25 [-23.0, -15.4] | -16.85 [-20.65, -13.05] | +2.4 [-1.95, +6.6] | -31.65 [-35.25, -27.85] |
+| large-p1.0-m0.3_k2 | -22.65 [-26.15, -19.2] | -16.5 [-19.6, -13.75] | +6.15 [+2.65, +9.5] | -26.9 [-29.85, -23.9] |
+| large-p0.25-m0.0_k2 | -12.45 [-14.55, -10.4] | -11.0 [-12.75, -9.15] | +1.45 [-0.1, +3.15] | -12.1 [-14.7, -9.7] |
+| large-p0.25-m0.3_k2 | -11.1 [-13.05, -9.25] | -7.8 [-9.85, -5.7] | +3.3 [+1.45, +5.15] | -8.05 [-10.2, -6.05] |
+
+Cost and starvation on the large, sparse, misleading cell (`large-p0.25-m0.3`):
+
+| generator | scanned/tick | work/tick | CPU ms/run | peak KiB (one run) | starved: question / contradiction / failed |
+|---|---|---|---|---|---|
+| periodic | 2.0 | 715.0 | 26.1 | 758.7 | 1.0 / 0.053 / 0.711 |
+| periodic_hashed | 2.0 | 715.0 | 70.4 | 827.5 | 0.626 / 0.665 / 0.682 |
+| random | 2.1 | 715.0 | 53.9 | 760.5 | 0.691 / 0.711 / 0.71 |
+| priority | 34.9 | 715.0 | 39.6 | 746.5 | 1.0 / 0.482 / 1.0 |
+| eligible_random | 590.8 | 1305.8 | 52.3 | 760.9 | 0.755 / 0.579 / 0.746 |
+| gbc | 596.0 | 1311.0 | 49.0 | 744.8 | 1.0 / 0.482 / 1.0 |
+| adaptive_only | 12.6 | 715.0 | 42.9 | 763.3 | 0.867 / 0.86 / 0.859 |
+| adaptive | 594.2 | 1309.2 | 56.8 | 757.4 | 0.851 / 0.872 / 0.81 |
+| adaptive_audit | 594.5 | 1309.5 | 54.6 | 758.9 | 0.849 / 0.842 / 0.818 |
+
+Index on small memories: gbc 36.5 vs gbc_indexed 8.0 items scanned per tick (work 175.2 vs 98.7; CPU 9.6 vs 9.6 ms); identical decisions in every small cell.
 
 ## Reading
 
-1. **With the same lifecycle for everyone, GBC does better than periodic review on small memories at k=2** (+1.6 replay, +1.2 frozen) and is level at k=1. In v1 periodic review looked better because it was allowed to repeat items without cooldown.
-2. **The gain comes from the eligibility filter, not the ordering.** Random choice among eligible items (`eligible_random`) is level with GBC in every small condition.
-3. **On the large, sparse, misleading memory GBC is the worst generator** (9.6 completed vs 22.4 for periodic review). Its fixed kind priority puts always-eligible contradictions first, and most of them lead nowhere, so it behaves exactly like the static priority queue. Even eligibility-only random (19.4) stays below periodic review. When visible revisit conditions are often misleading, they do not help.
-4. **The index is not automatically cheaper.** It makes the same decisions and scans far less on small memories (6.6 vs 35.8 items per tick), but on the large memory always-due contradictions churn the heap (384 vs 595 scans) and CPU time is higher.
-5. Fixture caveat: one author wrote the histories, generators and adjudicator (separate in code, not independent validation).
+1. **Small memories:** eligibility helps a little when conditions are reliable (gbc − periodic +1.2 [0.45, 2.0] in replay). It stops helping once opportunities are sparse or conditions misleading, and there periodic review is slightly ahead.
+2. **Large memories:** every eligibility-ordered selector loses clearly to plain periodic review, in all four large cells, including the reliable cell (no sparsity, no misleading). This is not only a misleading-condition effect: with 600 items and 200 proposals, contradictions are always eligible and crowd out the rest, while a review schedule spreads the budget.
+3. **Learning the order from outcomes helps but not enough:** adaptive beats fixed priority on large memories (e.g. +6.15 [2.65, 9.5] on large-p1.0-m0.3) but stays far below periodic review and below eligibility-only random. Per-kind learning is too coarse to undo the crowding. The audit sample changes little.
+4. Periodic review in id order scores higher than in hashed order on large memories only because ids group items by kind here; the hashed order is the fair coverage baseline.
+5. Costs are small at these sizes (tens of ms per run, under 1 MiB). The eligibility scan does about twice the work of periodic review on the large memory.
+6. Fixture caveat: one author wrote histories, selectors and adjudicator. Independently authored held-out fixtures are still missing.
 
-## Next
+## Decision
 
-- Replace the fixed kind priority with one learned from verified outcomes (e.g. a discounted per-kind or per-topic success rate, the P1 baseline), and re-run the large history.
-- Genuine recombination: generate a new falsifiable candidate from pairs of typed items (evidence refs, alternative explanation, proposed test), compared with retrieval-only, a simple pairwise rule and periodic review at matched compute and adjudication.
+Further work on scheduling stops here, following the review. Periodic review stays the default baseline. Outcome feedback should go into a shared selection state later (P1 interest state / discounted UCB contract) rather than more scheduler variants. Next is P3: genuine recombination.
