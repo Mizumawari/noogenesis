@@ -225,7 +225,7 @@ def _table(title: str, rows: dict, cols: list[str]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="noogenesis.experiments")
-    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "feedback", "all"])
+    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "feedback", "gbc", "all"])
     ap.add_argument("--noise", type=float, default=6.0,
                     help="background minor anomalies per entity per hour")
     ap.add_argument("--threshold", type=float, default=3.0)
@@ -275,6 +275,15 @@ def main(argv: list[str] | None = None) -> int:
                          ["recall", "precision", "stale_share", "recall_minus_A"]))
             print(f"C_guard - C recall (mean, 95% CI): {fw['C_guard_minus_C_recall']}")
             print(f"C_noexplore - G_dUCB recall (mean, 95% CI): {fw['C_noexplore_minus_G_recall']}")
+    if a.which in ("gbc", "all"):
+        from . import gbc
+        res["gbc"] = gbc.run(range(1000, 1000 + a.seeds))
+        for name, cond in res["gbc"]["conditions"].items():
+            print(_table(f"offline GBC, {name} proposals per idle tick", cond["generators"],
+                         ["proposed", "useful", "precision", "coverage", "repeats"]))
+            for g in ("periodic", "random", "priority"):
+                print(f"gbc - {g}: useful {cond[f'gbc_minus_{g}_useful']}, "
+                      f"precision {cond[f'gbc_minus_{g}_precision']}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)
