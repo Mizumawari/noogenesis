@@ -2,6 +2,8 @@
 
 Status: proposed architecture, not implemented or validated.
 
+The biological hierarchy is illustrative, not normative. [Machine-native cognition](MACHINE-NATIVE-COGNITION.md) generalizes this architecture beyond human analogies; ignition may select any suitable processor, and multiple attention workspaces may coexist.
+
 ## Functional hierarchy
 
 | Biological analogy | Digital abstraction |
@@ -61,6 +63,8 @@ Individual micro-events are closer to local signals than to conscious cognition.
 activation(t+1) = decay * activation(t) + weighted_external + memory_reactivation - inhibition
 
 A bounded scheduler may invoke reasoning after threshold crossing, with hysteresis, cooldown, quotas and priority for safety signals. Thresholds are experimental parameters, not biological measurements. Correlated inputs must not be counted as independent evidence. Hard safety alerts have separate deterministic paths.
+
+The scalar integrator is a baseline, not the required architecture. Multidimensional routing and non-LLM processing are alternative research hypotheses.
 
 ## Active memory versus conventional RAG
 

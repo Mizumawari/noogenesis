@@ -6,10 +6,13 @@ An open research project investigating persistent artificial cognition through h
 
 Noogenesis treats language models as cognitive components, not as the entirety of an intelligent organism. Its proposed architecture, **Hierarchical Artificial Organism (HAO)**, explores how local computation, feedback, memory and selective reasoning can produce durable, adaptive behavior.
 
+Biology is a source of design hypotheses, not the target architecture. Noogenesis also investigates machine-native cognition: parallel attention, replay, state branching, heterogeneous processors and reviewed structural adaptation.
+
 ## Start here
 
 - [Research manifesto](MANIFESTO.md)
 - [Architecture and biological analogies](docs/ARCHITECTURE.md)
+- [Machine-native cognition](docs/MACHINE-NATIVE-COGNITION.md)
 - [Experimental roadmap](ROADMAP.md)
 - [Agent instructions](AGENTS.md)
 - [Contribution and safety policy](CONTRIBUTING.md)

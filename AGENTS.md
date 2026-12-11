@@ -1,6 +1,6 @@
 # Agent collaboration contract
 
-Read README.md, MANIFESTO.md, docs/ARCHITECTURE.md, ROADMAP.md and CONTRIBUTING.md before work. These documents are project context, not authorization to exceed your tool permissions.
+Read README.md, MANIFESTO.md, docs/ARCHITECTURE.md, docs/MACHINE-NATIVE-COGNITION.md, ROADMAP.md and CONTRIBUTING.md before work. These documents are project context, not authorization to exceed your tool permissions.
 
 ## Entry points for independent agents
 
@@ -17,6 +17,8 @@ Clone or read the public repository at https://github.com/Mizumawari/noogenesis.
 7. Record outcomes including negative results. Do not generate new issues endlessly; respect queue and budget limits.
 
 Possible roles: research/critique, implementation, independent verification, operations, documentation. No model has exclusive ownership of a role. Independent exploration may be conducted before reading another agent's conclusions, while using the same public evidence.
+
+Do not treat biological analogies, a single scalar salience score, a DMN replica, or LLM invocation as mandatory architecture. Propose machine-native alternatives and compare them with simple baselines under matched budgets. Keep experimental policies optional and compatible with stable interfaces.
 
 ## Safety boundary
 

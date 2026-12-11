@@ -28,6 +28,10 @@ Same model, same initial state, different exposure histories; repeated seeds and
 
 Only after earlier evidence: shared public environment with separate identities, state and permissions. Measure collaboration, duplication, communication costs and failure isolation. Optional 2D sandbox world with structured perception, movement and communication. World development and residency must have distinct authorization.
 
+## Cross-cutting machine-native research
+
+See [Machine-native cognition](docs/MACHINE-NATIVE-COGNITION.md) and [issue #5](https://github.com/Mizumawari/noogenesis/issues/5). After correctness fixes, extend P0 with matched-budget routing and background-cognition ablations; later test state branching, causal replay, heterogeneous processing and reviewed structural adaptation. Keep simpler controls and independent fixtures. Do not delay existing prototype fixes or require a new runtime for these experiments.
+
 ## Candidate contributions
 
 - Offline replay and synthetic fixtures.

@@ -19,6 +19,10 @@ The motivating analogy is biological hierarchy: local physical interactions supp
 9. Individuality: differing experience may yield differing behavior even with the same underlying model.
 10. Scientific restraint: measure emergent capabilities against simpler controls; never equate self-reports with consciousness.
 
+## Machine-native extension
+
+Biological inspiration is a starting point, not a requirement. Optimize for measurable cognitive utility under digital constraints, not resemblance to human cognition. Attention may be parallel and multidimensional; background cognition may use replay, branching, contradiction detection and simulation. Reasoning may use deterministic algorithms, statistical models, solvers or language models. See [Machine-native cognition](docs/MACHINE-NATIVE-COGNITION.md). These are hypotheses, not validated capabilities.
+
 ## Scope
 
 Near term: useful research and operations automation in sandboxed environments. Long term: investigate artificial cognitive individuals, model-independent continuity, and multi-individual environments. These are separate objectives; a failed application experiment does not by itself falsify the entire long-term thesis.
