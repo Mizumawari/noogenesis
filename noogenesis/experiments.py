@@ -217,14 +217,15 @@ def _table(title: str, rows: dict, cols: list[str]) -> str:
         cells = []
         for c in cols:
             v = r.get(c)
-            cells.append(f"{v[0]} ± {v[1]}" if isinstance(v, list) else str(v))
+            cells.append(f"{v[0]} [{v[1]}, {v[2]}]" if isinstance(v, list) and len(v) == 3
+                         else f"{v[0]} ± {v[1]}" if isinstance(v, list) else str(v))
         lines.append(" | ".join([name] + cells))
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="noogenesis.experiments")
-    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "all"])
+    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "feedback", "all"])
     ap.add_argument("--noise", type=float, default=6.0,
                     help="background minor anomalies per entity per hour")
     ap.add_argument("--threshold", type=float, default=3.0)
@@ -264,6 +265,16 @@ def main(argv: list[str] | None = None) -> int:
         print("tuned on train seeds, evaluated on test seeds:")
         for r in res["tuned_sweep"]:
             print(r)
+    if a.which in ("feedback", "all"):
+        from . import feedback
+        res["feedback"] = feedback.run(a.seeds)
+        for world in feedback.WORLDS:
+            fw = res["feedback"][world]
+            tag = " [held-out]" if world in feedback.HELD_OUT else ""
+            print(_table(f"feedback loop, {world} world{tag}", fw["policies"],
+                         ["recall", "precision", "stale_share", "recall_minus_A"]))
+            print(f"C_guard - C recall (mean, 95% CI): {fw['C_guard_minus_C_recall']}")
+            print(f"C_noexplore - G_dUCB recall (mean, 95% CI): {fw['C_noexplore_minus_G_recall']}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)
