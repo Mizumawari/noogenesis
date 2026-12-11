@@ -1,0 +1,164 @@
+{
+  "gbc": {
+    "seeds": [
+      1000,
+      1019
+    ],
+    "ticks": 100,
+    "adjudication_delay": 3,
+    "conditions": {
+      "k=2": {
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_proposals_per_key": 3
+        },
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "precision": 0.0,
+            "coverage": 0.0,
+            "repeats": 0.0
+          },
+          "periodic": {
+            "proposed": 200.0,
+            "useful": 32.05,
+            "precision": 0.16,
+            "coverage": 0.997,
+            "repeats": 140.0
+          },
+          "random": {
+            "proposed": 200.0,
+            "useful": 30.8,
+            "precision": 0.154,
+            "coverage": 0.954,
+            "repeats": 140.5
+          },
+          "priority": {
+            "proposed": 132.0,
+            "useful": 27.0,
+            "precision": 0.207,
+            "coverage": 0.839,
+            "repeats": 72.0
+          },
+          "gbc": {
+            "proposed": 107.3,
+            "useful": 31.55,
+            "precision": 0.303,
+            "coverage": 0.981,
+            "repeats": 50.1
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -0.5,
+          -1.0,
+          -0.15
+        ],
+        "gbc_minus_periodic_precision": [
+          0.143,
+          0.118,
+          0.171
+        ],
+        "gbc_minus_random_useful": [
+          0.75,
+          0.0,
+          1.45
+        ],
+        "gbc_minus_random_precision": [
+          0.149,
+          0.126,
+          0.176
+        ],
+        "gbc_minus_priority_useful": [
+          4.55,
+          3.7,
+          5.4
+        ],
+        "gbc_minus_priority_precision": [
+          0.096,
+          0.077,
+          0.117
+        ]
+      },
+      "k=1": {
+        "config": {
+          "k": 1,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_proposals_per_key": 3
+        },
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "precision": 0.0,
+            "coverage": 0.0,
+            "repeats": 0.0
+          },
+          "periodic": {
+            "proposed": 100.0,
+            "useful": 30.3,
+            "precision": 0.303,
+            "coverage": 0.938,
+            "repeats": 41.5
+          },
+          "random": {
+            "proposed": 100.0,
+            "useful": 25.35,
+            "precision": 0.254,
+            "coverage": 0.78,
+            "repeats": 46.7
+          },
+          "priority": {
+            "proposed": 99.9,
+            "useful": 25.9,
+            "precision": 0.259,
+            "coverage": 0.799,
+            "repeats": 47.7
+          },
+          "gbc": {
+            "proposed": 94.7,
+            "useful": 29.45,
+            "precision": 0.315,
+            "coverage": 0.909,
+            "repeats": 41.2
+          }
+        },
+        "gbc_minus_periodic_useful": [
+          -0.85,
+          -1.65,
+          0.05
+        ],
+        "gbc_minus_periodic_precision": [
+          0.012,
+          -0.001,
+          0.027
+        ],
+        "gbc_minus_random_useful": [
+          4.1,
+          2.95,
+          5.3
+        ],
+        "gbc_minus_random_precision": [
+          0.062,
+          0.046,
+          0.079
+        ],
+        "gbc_minus_priority_useful": [
+          3.55,
+          2.5,
+          4.8
+        ],
+        "gbc_minus_priority_precision": [
+          0.056,
+          0.04,
+          0.075
+        ]
+      }
+    }
+  }
+}
