@@ -225,7 +225,7 @@ def _table(title: str, rows: dict, cols: list[str]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="noogenesis.experiments")
-    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "feedback", "gbc", "all"])
+    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "feedback", "gbc", "p3", "all"])
     ap.add_argument("--noise", type=float, default=6.0,
                     help="background minor anomalies per entity per hour")
     ap.add_argument("--threshold", type=float, default=3.0)
@@ -286,6 +286,15 @@ def main(argv: list[str] | None = None) -> int:
                 if key.endswith("_useful") or key == "indexed_equals_gbc":
                     print(f"{key}: {v}")
         print("peak KiB, one large run:", res["gbc"]["peak_kib_large_one_run"])
+    if a.which in ("p3", "all"):
+        from . import hypotheses
+        res["p3"] = hypotheses.run(range(2000, 2000 + a.seeds))
+        for name, cond in res["p3"]["conditions"].items():
+            print(_table(f"P3 recombination, {name} (opportunities {cond['opportunities']})",
+                         cond["generators"], ["proposed", "useful", "false", "not_new",
+                                              "precision", "brier", "examined"]))
+            print("bounded - pairwise useful:", cond["bounded_minus_pairwise_useful"],
+                  "false:", cond["bounded_minus_pairwise_false"])
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)

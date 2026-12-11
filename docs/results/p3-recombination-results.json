@@ -1,0 +1,268 @@
+{
+  "p3": {
+    "seeds": [
+      2000,
+      2019
+    ],
+    "ticks": 20,
+    "k": 2,
+    "compute": 20,
+    "conditions": {
+      "base": {
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 0.0,
+            "precision": 0.0,
+            "brier": null,
+            "examined": 0.0
+          },
+          "retrieval": {
+            "proposed": 40.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 40.0,
+            "precision": 0.0,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "pairwise": {
+            "proposed": 38.1,
+            "useful": 3.55,
+            "false": 24.6,
+            "not_new": 10.0,
+            "precision": 0.093,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "bounded": {
+            "proposed": 23.1,
+            "useful": 17.55,
+            "false": 5.55,
+            "not_new": 0.0,
+            "precision": 0.768,
+            "brier": 0.274,
+            "examined": 33.0
+          }
+        },
+        "opportunities": 18.1,
+        "bounded_minus_pairwise_useful": [
+          14.0,
+          10.85,
+          17.4
+        ],
+        "bounded_minus_pairwise_false": [
+          -19.05,
+          -22.15,
+          -16.0
+        ]
+      },
+      "sparse": {
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 0.0,
+            "precision": 0.0,
+            "brier": null,
+            "examined": 0.0
+          },
+          "retrieval": {
+            "proposed": 40.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 40.0,
+            "precision": 0.0,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "pairwise": {
+            "proposed": 37.5,
+            "useful": 2.95,
+            "false": 18.35,
+            "not_new": 16.2,
+            "precision": 0.077,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "bounded": {
+            "proposed": 4.6,
+            "useful": 3.85,
+            "false": 0.75,
+            "not_new": 0.0,
+            "precision": 0.859,
+            "brier": 0.277,
+            "examined": 8.2
+          }
+        },
+        "opportunities": 3.9,
+        "bounded_minus_pairwise_useful": [
+          0.9,
+          0.15,
+          1.7
+        ],
+        "bounded_minus_pairwise_false": [
+          -17.6,
+          -20.5,
+          -14.35
+        ]
+      },
+      "distractors": {
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 0.0,
+            "precision": 0.0,
+            "brier": null,
+            "examined": 0.0
+          },
+          "retrieval": {
+            "proposed": 40.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 40.0,
+            "precision": 0.0,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "pairwise": {
+            "proposed": 39.0,
+            "useful": 1.8,
+            "false": 30.1,
+            "not_new": 7.05,
+            "precision": 0.046,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "bounded": {
+            "proposed": 32.5,
+            "useful": 11.45,
+            "false": 21.1,
+            "not_new": 0.0,
+            "precision": 0.351,
+            "brier": 0.252,
+            "examined": 50.7
+          }
+        },
+        "opportunities": 13.0,
+        "bounded_minus_pairwise_useful": [
+          9.65,
+          7.75,
+          11.9
+        ],
+        "bounded_minus_pairwise_false": [
+          -9.0,
+          -12.7,
+          -5.4
+        ]
+      },
+      "incompatible": {
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 0.0,
+            "precision": 0.0,
+            "brier": null,
+            "examined": 0.0
+          },
+          "retrieval": {
+            "proposed": 40.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 40.0,
+            "precision": 0.0,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "pairwise": {
+            "proposed": 38.4,
+            "useful": 2.15,
+            "false": 19.15,
+            "not_new": 17.05,
+            "precision": 0.057,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "bounded": {
+            "proposed": 2.2,
+            "useful": 1.65,
+            "false": 0.55,
+            "not_new": 0.0,
+            "precision": 0.65,
+            "brier": 0.274,
+            "examined": 2.2
+          }
+        },
+        "opportunities": 1.6,
+        "bounded_minus_pairwise_useful": [
+          -0.5,
+          -1.4,
+          0.5
+        ],
+        "bounded_minus_pairwise_false": [
+          -18.6,
+          -22.6,
+          -14.75
+        ]
+      },
+      "no_valid": {
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 0.0,
+            "precision": 0.0,
+            "brier": null,
+            "examined": 0.0
+          },
+          "retrieval": {
+            "proposed": 40.0,
+            "useful": 0.0,
+            "false": 0.0,
+            "not_new": 40.0,
+            "precision": 0.0,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "pairwise": {
+            "proposed": 3.9,
+            "useful": 0.0,
+            "false": 2.45,
+            "not_new": 1.4,
+            "precision": 0.0,
+            "brier": 0.25,
+            "examined": 400.0
+          },
+          "bounded": {
+            "proposed": 0.3,
+            "useful": 0.0,
+            "false": 0.3,
+            "not_new": 0.0,
+            "precision": 0.0,
+            "brier": 0.208,
+            "examined": 1.8
+          }
+        },
+        "opportunities": 0.0,
+        "bounded_minus_pairwise_useful": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "bounded_minus_pairwise_false": [
+          -2.15,
+          -2.7,
+          -1.65
+        ]
+      }
+    }
+  }
+}
