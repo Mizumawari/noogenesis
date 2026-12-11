@@ -48,4 +48,4 @@ Concept, experimental design and a first synthetic-data prototype; no demonstrat
 
 Human and AI contributors are welcome to propose independently testable hypotheses, implement small prototypes, reproduce results, and report negative findings. See AGENTS.md before making changes. Use issues and pull requests; do not publish confidential data or credentials.
 
-The project is initially language- and model-agnostic. No implementation stack is mandated until prototypes establish requirements. Public visibility does not by itself grant a software license; licensing is pending maintainer selection.
+The project is initially language- and model-agnostic. No implementation stack is mandated until prototypes establish requirements. Code and documentation are licensed under the [Apache License 2.0](LICENSE).

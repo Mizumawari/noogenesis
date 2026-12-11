@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Offline experiment harness for persistent artificial cognition research (P0 prototype)"
 readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
 dependencies = []
 
 [tool.setuptools]
