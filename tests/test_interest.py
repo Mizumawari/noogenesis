@@ -315,5 +315,16 @@ class OfflineReplayAndCrash(unittest.TestCase):
             self.assertEqual(st.to_dict()["topics"], full.to_dict()["topics"])
 
 
+class DeclaredLimits(unittest.TestCase):
+    def test_eviction_drops_tombstone_so_question_can_be_recreated(self):
+        s = InterestState("a", Config(max_questions=1, trusted_reporters=("r",)))
+        s.apply(oc(1, topic="t0", result="refuted", question_id="q0", at=0))
+        s.apply(oc(2, topic="t1", question_id="q1", at=1))
+        self.assertNotIn("q0", s.questions)
+        self.assertEqual(s.evictions[-1]["status"], "refuted")
+        s.apply(oc(3, topic="t0", question_id="q0", at=2))     # documented limit
+        self.assertEqual(s.question_status("q0", 2), "open")
+
+
 if __name__ == "__main__":
     unittest.main()

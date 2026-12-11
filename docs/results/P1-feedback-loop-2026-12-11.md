@@ -15,6 +15,7 @@ Implemented and tested offline; **not ready for live ingestion or host integrati
 - Questions exist only when an outcome names them, are bound to one topic, close only on their own refutation (earliest wins), and their final state does not depend on arrival order. Expiry is derived on read (reads never mutate); capacity eviction is recorded. Inconclusive results and task proposals add no interest.
 - Load validates version, keys, types, nested fields, finite timestamps, bounds, size and config hash; `StateStore.commit` refuses a state for another agent or config.
 - `replay_log` is a finite offline replay of an append-only log: state and input binding (line cursor, byte offset, SHA-256 of the consumed prefix) are committed together; a truncated or replaced log is refused, a torn last line is not consumed. Real SIGKILL before/after the replace at 4 points resumes to the uninterrupted result. It is not an outbox transaction.
+- Declared limits: the question table is a bounded cache (eviction drops a refuted tombstone, so order independence holds only without eviction); topic weights depend on arrival order for late evidence; replay is for bounded offline inputs.
 - The in-experiment restart is serialization equivalence (state written, discarded and re-read in one process), not a process restart.
 
 ## Protocol

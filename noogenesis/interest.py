@@ -40,6 +40,19 @@ Guarantees and limits (reviews on PR #8):
   refuses a truncated or replaced log and does not consume a partial last
   line. It is not an outbox transaction and not live ingestion.
 
+Known limits (declared, not fixed here):
+
+- The question table is a bounded cache, not a durable resolution
+  registry. Evicting a refuted question also drops its tombstone and topic
+  binding, so a later outcome with a new origin can recreate it. Order
+  independence of questions holds only without eviction.
+- Topic weights depend on arrival order for late evidence (decay is applied
+  at the later of the two event times).
+- ``replay_log`` reads the whole log and rewrites the state after every
+  line: bounded offline inputs only, no throughput claim.
+- Host authentication and an outcome/outbox transaction remain gates for
+  any host integration.
+
 Nothing here calls a model.
 """
 
