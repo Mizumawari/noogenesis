@@ -20,6 +20,8 @@ Metrics: event recall/precision and latency; duplicate rate; novel testable hypo
 
 ## P1 — Persistent minimal organism
 
+Status (2026-12-11): restart-first foundation implemented in the Go kit (PR #4): verified state generations with input cursor and desired-state registry, fallback / fail-closed restore, retired-device non-resurrection, durable escalation outbox for consumers that are not always available, explicit gap and downtime reporting, and crash/restart equivalence tests on synthetic replays. See [docs/RESTART.md](docs/RESTART.md). Open: an external monitor in a separate failure domain, multi-host leases, and running it on a real host.
+
 Reuse a local file or SQLite, a lightweight scheduler and typed events. Add restart recovery, checkpoints, idempotency, heartbeat, last-success checks, missing-data detection and deterministic shutdown. Verify that sensors and state updates continue without an LLM. Avoid separate event-bus infrastructure until justified.
 
 ## P2 — Individuality and adaptation

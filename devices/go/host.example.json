@@ -1,0 +1,19 @@
+{
+  "workers": 0,
+  "inbox_size": 64,
+  "restart_limit": 3,
+  "critical_types": ["safety_violation"],
+  "max_hops": 2,
+  "devices": [
+    {"id": "watchdog-heartbeats", "kind": "watchdog",
+     "params": {"expected_interval": 30, "tolerance": 3, "type": "heartbeat",
+                "expected": [{"source": "heartbeat", "entity": "e00"}], "start": 0}},
+    {"id": "major-rule", "kind": "threshold",
+     "params": {"types": ["major_anomaly"], "min_magnitude": 3, "cooldown": 300, "level": "local"}},
+    {"id": "minor-rate", "kind": "rate",
+     "params": {"types": ["minor_anomaly"], "window": 120, "count": 4, "cooldown": 300, "level": "local"}},
+    {"id": "salience", "kind": "integrator",
+     "params": {"weights": {"major_anomaly": 1, "minor_anomaly": 1, "data_gap": 3.5},
+                "tau": 120, "threshold_on": 3, "threshold_off": 1, "cooldown": 300, "level": "local"}}
+  ]
+}
