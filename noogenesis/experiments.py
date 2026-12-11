@@ -224,7 +224,7 @@ def _table(title: str, rows: dict, cols: list[str]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="noogenesis.experiments")
-    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "all"])
+    ap.add_argument("which", choices=["salience", "recombination", "sweep", "tuned", "feedback", "all"])
     ap.add_argument("--noise", type=float, default=6.0,
                     help="background minor anomalies per entity per hour")
     ap.add_argument("--threshold", type=float, default=3.0)
@@ -264,6 +264,12 @@ def main(argv: list[str] | None = None) -> int:
         print("tuned on train seeds, evaluated on test seeds:")
         for r in res["tuned_sweep"]:
             print(r)
+    if a.which in ("feedback", "all"):
+        from . import feedback
+        res["feedback"] = feedback.run(a.seeds)
+        for world in ("stationary", "shifting"):
+            print(_table(f"feedback loop, {world} world (mean ± sd)", res["feedback"][world],
+                         ["recall", "precision", "recall_late", "stale_budget_share"]))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)

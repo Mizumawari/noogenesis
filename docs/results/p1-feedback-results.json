@@ -1,0 +1,175 @@
+{
+  "feedback": {
+    "seeds": 20,
+    "parameters": {
+      "topics": 30,
+      "fruitful": 5,
+      "sessions": 10,
+      "steps": 20,
+      "per_step": 15,
+      "budget": 3,
+      "p_important": [
+        0.35,
+        0.03
+      ],
+      "interest_weight": 1.0,
+      "half_life": 40.0
+    },
+    "stationary": {
+      "A_rule": {
+        "recall": [
+          0.424,
+          0.027
+        ],
+        "precision": [
+          0.171,
+          0.012
+        ],
+        "recall_late": [
+          0.42,
+          0.036
+        ],
+        "stale_budget_share": [
+          0.0,
+          0.0
+        ],
+        "restarts": 0
+      },
+      "B_explore": {
+        "recall": [
+          0.366,
+          0.031
+        ],
+        "precision": [
+          0.147,
+          0.013
+        ],
+        "recall_late": [
+          0.365,
+          0.036
+        ],
+        "stale_budget_share": [
+          0.0,
+          0.0
+        ],
+        "restarts": 0
+      },
+      "C_persistent": {
+        "recall": [
+          0.485,
+          0.04
+        ],
+        "precision": [
+          0.195,
+          0.018
+        ],
+        "recall_late": [
+          0.505,
+          0.055
+        ],
+        "stale_budget_share": [
+          0.0,
+          0.0
+        ],
+        "restarts": 9
+      },
+      "D_reset": {
+        "recall": [
+          0.417,
+          0.037
+        ],
+        "precision": [
+          0.168,
+          0.016
+        ],
+        "recall_late": [
+          0.418,
+          0.051
+        ],
+        "stale_budget_share": [
+          0.0,
+          0.0
+        ],
+        "restarts": 0
+      }
+    },
+    "shifting": {
+      "A_rule": {
+        "recall": [
+          0.431,
+          0.024
+        ],
+        "precision": [
+          0.18,
+          0.012
+        ],
+        "recall_late": [
+          0.43,
+          0.04
+        ],
+        "stale_budget_share": [
+          0.116,
+          0.013
+        ],
+        "restarts": 0
+      },
+      "B_explore": {
+        "recall": [
+          0.381,
+          0.027
+        ],
+        "precision": [
+          0.159,
+          0.014
+        ],
+        "recall_late": [
+          0.384,
+          0.033
+        ],
+        "stale_budget_share": [
+          0.117,
+          0.01
+        ],
+        "restarts": 0
+      },
+      "C_persistent": {
+        "recall": [
+          0.397,
+          0.025
+        ],
+        "precision": [
+          0.166,
+          0.016
+        ],
+        "recall_late": [
+          0.394,
+          0.031
+        ],
+        "stale_budget_share": [
+          0.176,
+          0.016
+        ],
+        "restarts": 9
+      },
+      "D_reset": {
+        "recall": [
+          0.424,
+          0.032
+        ],
+        "precision": [
+          0.177,
+          0.016
+        ],
+        "recall_late": [
+          0.431,
+          0.039
+        ],
+        "stale_budget_share": [
+          0.104,
+          0.014
+        ],
+        "restarts": 0
+      }
+    }
+  }
+}
