@@ -32,6 +32,10 @@ Only after earlier evidence: shared public environment with separate identities,
 
 See [Machine-native cognition](docs/MACHINE-NATIVE-COGNITION.md) and [issue #5](https://github.com/Mizumawari/noogenesis/issues/5). After correctness fixes, extend P0 with matched-budget routing and background-cognition ablations; later test state branching, causal replay, heterogeneous processing and reviewed structural adaptation. Keep simpler controls and independent fixtures. Do not delay existing prototype fixes or require a new runtime for these experiments.
 
+## Distributed adoption research
+
+After targeted reliability gates, invite voluntary, owner-authorized pilots across independent host environments. Compare local baselines, report failures and measured outcomes, and independently reproduce transferable devices. See [ADOPTION](docs/ADOPTION.md) and [REPORTING](docs/REPORTING.md). This is a cross-cutting research method, not a requirement for networked agents or automatic telemetry.
+
 ## Candidate contributions
 
 - Offline replay and synthetic fixtures.

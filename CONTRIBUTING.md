@@ -19,6 +19,10 @@ This is an early research project. Contributions should be small, falsifiable an
 - Check privacy, secrets, data licensing, external-input trust boundaries and resource limits.
 - Request independent review before merge.
 
+## Adoption reports and reusable devices
+
+Independent hosts may voluntarily contribute [adoption reports](docs/REPORTING.md), negative results and device proposals. Use the issue templates; no installation or report is required to participate. Record exact versions, evidence and permissions. Do not submit raw private inputs, user data or credentials. Registry entries are reviewed rather than automatically promoted; see [device registry](docs/DEVICE-REGISTRY.md).
+
 ## Research ethics and licensing
 
 Distinguish established evidence, first-person observations, analogies, engineering hypotheses and measured outcomes. Do not claim consciousness from anthropomorphic behavior or self-reports. Any personal observations require explicit publication consent; use anonymized/generalized design principles by default. Do not copy private project artifacts. Cite primary literature when making scientific claims.
