@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "name": "research-p3-p1",
+  "components": [
+    {"id": "hypotheses", "component": "p3-two-hop@1.0.0", "config": {"compute": 200}, "enabled": true},
+    {"id": "interest", "component": "p1-interest@1.0.0", "config": {"half_life": 40.0}, "enabled": true}
+  ],
+  "budgets": {"candidates_per_tick": 2, "max_pending": 10, "max_evidence": 10000,
+              "work_per_tick": 1000000, "proposal_ttl": 10, "max_state_bytes": 16777216},
+  "permissions": []
+}

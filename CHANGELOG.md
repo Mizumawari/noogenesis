@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.2.0a1 (alpha, not yet tagged)
+
+- **Agent runtime** (`noogenesis/agent.py`, `docs/AGENT-GUIDE.md`): one workspace per persistent logical agent; init / check / ingest / tick / proposals / sign / submit / status; HMAC-authenticated outcomes; checksummed atomic state; fail-closed loading; idempotent ticks and outcomes; per-tick accounting; component add / replace / disable / enable / retire with snapshots and rollback; explicit local component registration with file hashes; portable composition export; host examples for persistent and ephemeral hosts.
+- **Components schema 2**: typed payloads, manifests with capabilities and config bounds, explicit registry, compositions with budgets, role-based conformance with structured failures, built-in adapters for P1/P2/P3, example custom component.
+- Acceptance tests (`tests/test_agent.py`) and `scripts/agent-demo.sh` (also in selftest).
+
 
 - **P1 feedback loop** (#8): typed outcomes, restart-safe interest state, offline replay; discounted UCB matched or beat the interest state.
 - **P2 offline scheduling** (#9, #10): attempts, verified results, durable runs; periodic review beat eligibility-ordered selection on large memories.
 - **P3 recombination** (#11, #12): new candidate hypotheses with a causal claim contract; a plain two-hop rule matched the full template set in most conditions.
-- **Components** (`noogenesis/components.py`, `docs/COMPONENTS.md`): versioned records, component and composition manifests, composition checks, conformance tests, adapters for P1/P2/P3, optional reference composition.
 
 ## v0.1.0 — 2026-12-11
 

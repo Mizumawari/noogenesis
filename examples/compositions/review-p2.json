@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "name": "review-p2",
+  "components": [
+    {"id": "review", "component": "p2-periodic@1.0.0", "config": {"cooldown": 5}, "enabled": true}
+  ],
+  "budgets": {"candidates_per_tick": 2, "max_pending": 6, "max_evidence": 10000,
+              "work_per_tick": 2000000, "proposal_ttl": 10, "max_state_bytes": 16777216},
+  "permissions": []
+}

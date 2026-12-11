@@ -50,6 +50,7 @@ check "resume after kill reproduces the uninterrupted output" "cmp -s $tmp/union
 check "resume report present" "grep -q '\"resumed\": true' $tmp/health.json"
 if command -v python3 >/dev/null; then
   check "component conformance (Python)" "(cd $here && python3 -m noogenesis.components conformance >/dev/null)"
+  check "agent runtime walkthrough (two agents, signed outcome, custom component)" "bash $here/scripts/agent-demo.sh >/dev/null"
 fi
 
 if command -v flock >/dev/null; then

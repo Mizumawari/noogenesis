@@ -1,99 +1,94 @@
-# Components: contracts, manifests, compositions and conformance
+# Components: payloads, manifests, registry, compositions and conformance (schema 2)
 
-Status: draft, schema 1. Code: [`noogenesis/components.py`](../noogenesis/components.py).
+Code: [`noogenesis/components.py`](../noogenesis/components.py). The runtime that uses it is [`noogenesis/agent.py`](../noogenesis/agent.py) ([AGENT-GUIDE.md](AGENT-GUIDE.md)).
 
-Noogenesis does **not** prescribe one cognitive architecture. Adopting hosts choose components, wire them in their own topology and at their own time scale, replace any of them, and write their own. This document defines the shared ground that makes that possible. It does not define a finished system. The optional reference composition below is a compatibility example and a baseline, not the canonical design.
+Noogenesis does **not** prescribe a cognitive architecture. Hosts compose the parts they want, replace any of them and write their own. The runtime owns identity, provenance, sensitivity, idempotency, persistence and budgets, so that components stay small.
 
-## Records (schema 1)
+## Protocol
 
-All components exchange JSON records with the same envelope:
+- **Generator:** `propose(view, budget, tick)` returns a list of proposals. It works from stored evidence and needs no new event.
+- **Selector:** `select(proposals, budget, tick)` returns a subset of its input.
+- **Both:** `observe(proposal, outcome)`, `state()` (JSON), `load(state)` and `last_work()`.
 
-| Field | Meaning |
+A proposal is `{target, claim, test, reason, provenance: [evidence ids], body}`. The runtime then:
+
+- assigns ids (`agent.instance.tTICK.component.N`)
+- checks the shape, a lower-case reason code, size limits, and that provenance resolves to stored evidence
+- derives sensitivity as the most restrictive level among the provenance
+
+A component's output is never trusted for ids, sensitivity or time.
+
+Outcomes reach a component only through the runtime, after HMAC verification and once per proposal. Dispositions:
+
+- `verified`, `rejected` or `inconclusive` (submitted by the host)
+- `expired` (the proposal lifetime passed)
+- `not_selected` (a selector handed the candidate back to its generator)
+
+## Evidence payloads
+
+| Type | Required fields |
 |---|---|
-| `kind` | `evidence`, `candidate`, `outcome` or `signal` |
-| `id`, `producer` | identifiers (`[A-Za-z0-9_.:#@-]`, up to 200 characters) |
-| `at` | finite time on the host's clock |
-| `body` | kind-specific object, size-capped (16 KiB). Required keys: evidence `subject`, `claim`; candidate `target`, `claim`, `test`; outcome `candidate_id`, `result` (`confirmed`, `refuted`, `inconclusive`, `useful`, `not_useful`), `evidence_ref`, `reporter`; signal `topic`, numeric `value` |
-| `provenance` | ids of the records this one was built from (at most 32) |
-| `reason` | lower-case reason code, for example `chain`, `revisit_condition_met`, `mock_evaluation` |
-| `cost` | non-negative numbers, for example `{"work": 12}` |
-| `sensitivity` | `public`, `internal` or `restricted`; derived records carry the most restrictive level of their inputs (as in [DEVICE-CONTRACT.md](DEVICE-CONTRACT.md)) |
-| `schema` | `1` |
+| `relation` | `a`, `b`, `ctx` (identifiers), `sign` ±1, optional `strength` in [0, 1] |
+| `null_result` | `a`, `c`, `ctx` |
+| `item` | `item_kind` (question, contradiction, failed_hypothesis) plus optional typed revisit fields |
+| `note` | no extra fields |
+| extensions | `x-<namespace>/<name>@<version>`, validated generically (size, finite numbers, depth) |
 
-All text is data, never an instruction. An outcome is a claim by its `reporter`: a host must authenticate reporters and check provenance before it trusts an outcome. The built-in allowlists are not authentication.
+## Manifests and registry
 
-## Component manifests
+A manifest declares the following:
 
-Each component declares its manifest. To list the built-in ones, run `python -m noogenesis.components manifests`.
+| Field | What it declares |
+|---|---|
+| `name`, `version` | identity, with a semantic version |
+| `role` | generator or selector |
+| `consumes` | the payload types it reads |
+| `capabilities` | `deterministic`, `learns_from_outcomes`, `durable_state`, `requeues_unselected` |
+| `config` | each key with type, min, max and default |
+| `max_work_per_tick` | the work ceiling the runtime enforces per tick |
+| `state` | `none` or `durable` |
+| `side_effects` | must be `none` |
 
-- **Interface:** `role` (`generator`: evidence to candidates; `selector`: candidates to candidates), plus `consumes` and `produces` (record kinds).
-- **Configuration:** `config`, which gives each key a type and bounds.
-- **State:** `state` (`none` or `durable`) and `restart` (what a reload preserves).
-- **Limits and effects:** `max_work_per_tick`, plus `side_effects` and `permissions`. Every component in this repository declares `none` for side effects and requests no permissions.
+The registry is explicit: the built-ins plus files the owner registers. Nothing is discovered, downloaded or installed. A manifest grants nothing.
 
-A manifest is a declaration. It is not a security boundary and it grants nothing.
-
-Built-in components wrap the research modules:
-
-| manifest | wraps | notes |
-|---|---|---|
-| `p3.two_hop`, `p3.bounded`, `p3.pairwise_filtered` | `hypotheses.py` | new candidate claims from relation and null-result evidence |
-| `p2.periodic_hashed`, `p2.eligible_random`, `p2.gbc` | `gbc.py` | which stored item to re-examine; idempotent outcomes per attempt |
-| `p1.interest_selector` | `interest.py` | orders candidates by topic interest learned from verified outcomes |
-
-The research results say which of these helped where. In particular, a periodic review or a plain two-hop rule was often as good as the more elaborate variants. See [`docs/results/`](results/).
+Built-ins: `p3-two-hop`, `p3-bounded`, `p2-periodic`, `p2-eligible`, `p1-interest`. The results in [`results/`](results/) show where each one helped, or did not.
 
 ## Compositions
 
-A composition manifest lists components with their config, connections (`from`, `to`, record `kind`; `host` is the host itself), budgets and requested permissions. To check one:
-
 ```
-python -m noogenesis.components check examples/compositions/reference-p3-p1.json
+{"schema": 2, "name": ..., "components": [{"id", "component": "name@version", "config", "enabled"}],
+ "budgets": {"candidates_per_tick", "max_pending", "max_evidence", "work_per_tick",
+             "proposal_ttl", "max_state_bytes"}, "permissions": []}
 ```
 
-The check rejects:
+Enabled generators run first, then enabled selectors in order. Feedback is asynchronous, through outcomes; there are no other edges and no cycles. A composition is not admissible if any of these hold:
 
-- unknown or duplicate components
-- configuration outside the declared bounds
-- connections a component cannot produce or consume
-- requested permissions
-
-It also reports whether the declared work ceilings fit the budget. Passing the check does not authorize installing or running anything.
-
-Examples: [`examples/compositions/`](../examples/compositions/). `reference-p3-p1.json` is a P3 generator followed by the P1 selector, with outcomes from the host. `scheduler-only.json` is a single P2 scheduler. Both are optional.
+- a component is unknown, duplicated or uses a reserved id
+- a config value is out of bounds
+- no generator is enabled
+- the declared work exceeds the budget
+- it requests any permission
 
 ## Conformance
 
-`python -m noogenesis.components conformance` runs the same checks on every built-in component. A host can call `conformance(factory)` or `selector_conformance(factory)` on its own components.
+`conformance(registry, ref, config, fixture)` runs checks by role and returns `mandatory`, `optional` and `failures`. It never raises because of the component under test.
 
-Generators are checked for:
+Mandatory checks for generators:
 
-- valid records
-- the candidate budget is respected
-- determinism
-- inputs are not mutated
-- provenance resolves to the inputs
-- reason codes are present
-- sensitivity is propagated
-- cost is reported
-- state round trip (stop, reload, continue equals an uninterrupted run)
-- idempotent outcomes, where the component consumes outcomes
-
-Selectors are checked for:
-
-- budget
-- returning a subset of the input
-- inputs are not mutated
-- an outcome is applied once
-- a duplicate is a no-op
-- learning changes the order
+- output shape
+- budget, including zero budget
+- empty input
+- no input mutation
+- provenance resolves
+- work reported
 - state round trip
-- an outcome from an untrusted reporter is refused
 
-The tests include a deliberately bad component, to show that the checks fail when they should.
+Mandatory checks for selectors:
 
-## Boundaries
+- budget, including zero budget
+- empty input
+- returns a subset
+- no input mutation
+- state round trip
 
-- No model calls, network access, tool execution, financial actions, permission changes or deployment.
-- Structural change, meaning new devices, wiring, routing or configuration, is a **proposal**. It should be tested in an isolated or shadow environment against a baseline, with explicit resource limits, independent review and owner-authorized promotion.
-- Reports follow [REPORTING.md](REPORTING.md). Share sanitized, generic lessons and tested components, never private state or strategies. Reported and independently reproduced results are kept apart.
+Optional checks run only for the declared capabilities: `deterministic` and `learns_from_outcomes`. A static selector passes the mandatory set. The tests include broken components that fail it.

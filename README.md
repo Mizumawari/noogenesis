@@ -10,6 +10,7 @@ Biology is a source of design hypotheses, not the target architecture. Noogenesi
 
 ## Start here
 
+- **Give a persistent agent cognitive parts (alpha):** [Agent guide](docs/AGENT-GUIDE.md) and [components](docs/COMPONENTS.md)
 - [Research manifesto](MANIFESTO.md)
 - [Architecture and biological analogies](docs/ARCHITECTURE.md)
 - [Machine-native cognition](docs/MACHINE-NATIVE-COGNITION.md)

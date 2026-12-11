@@ -1,122 +1,171 @@
 import json
 import os
-import subprocess
-import sys
 import unittest
 
-from noogenesis.components import (MANIFESTS, SCHEMA, Component, HypothesisGenerator,
-                                   InterestSelector, ItemScheduler, Manifest, check_composition,
-                                   conformance, most_restrictive, reference_loop,
-                                   selector_conformance, validate_manifest, validate_record)
+from noogenesis import components as C
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def rec(**kw):
-    d = {"kind": "candidate", "id": "c1", "producer": "gen", "at": 0,
-         "body": {"target": "t", "claim": "x", "test": "y"}, "provenance": [], "reason": "r",
-         "cost": {}, "sensitivity": "internal", "schema": SCHEMA}
-    d.update(kw)
-    return d
+def comp(name):
+    with open(os.path.join(ROOT, "examples", "compositions", name)) as f:
+        return json.load(f)
 
 
-class Records(unittest.TestCase):
-    def test_valid_and_invalid(self):
-        self.assertEqual(validate_record(rec()).kind, "candidate")
-        bad = [dict(schema=2), dict(kind="dream"), dict(id="has space"), dict(at=float("nan")),
-               dict(reason="Has Caps"), dict(sensitivity="secret"), dict(provenance=["ok", 1]),
-               dict(cost={"work": -1}), dict(body={"target": "t"}), dict(extra=1),
-               dict(body={"target": "t", "claim": "x", "test": "y", "blob": "z" * 20000}),
-               dict(kind="outcome", body={"candidate_id": "c", "result": "great",
-                                          "evidence_ref": "e", "reporter": "r"})]
-        for b in bad:
+class Payloads(unittest.TestCase):
+    def test_typed_payloads(self):
+        C.validate_payload({"type": "relation", "a": "x", "b": "y", "sign": 1, "ctx": "c"})
+        C.validate_payload({"type": "x-acme/metric@1", "anything": 1})
+        for bad in ({"type": "relation", "a": "x", "b": "y", "sign": 2, "ctx": "c"},
+                    {"type": "relation", "a": "x y", "b": "y", "sign": 1, "ctx": "c"},
+                    {"type": "relation", "a": "x", "b": "y", "sign": True, "ctx": "c"},
+                    {"type": "relation", "a": "x", "b": "y", "sign": 1, "ctx": "c", "strength": 2},
+                    {"type": "item", "item_kind": "dream"}, {"type": "item", "item_kind": "question",
+                                                             "revision": 0},
+                    {"type": "item", "item_kind": "question", "needs_new_evidence": 1},
+                    {"type": "unknown"}, {"type": "x-acme/metric"}):
+            with self.assertRaises(ValueError, msg=bad):
+                C.validate_payload(bad)
+
+    def test_check_json(self):
+        C.check_json({"a": [1, 2.5, None, "s"]})
+        for bad in ({"a": float("inf")}, {1: "x"}, {"a": object()}, {"a": "x" * 20000}):
+            with self.assertRaises(ValueError):
+                C.check_json(bad)
+        deep = {}
+        cur = deep
+        for _ in range(20):
+            cur["x"] = {}
+            cur = cur["x"]
+        with self.assertRaises(ValueError):
+            C.check_json(deep)
+
+    def test_sensitivity(self):
+        self.assertEqual(C.most_restrictive(["public", "restricted", "internal"]), "restricted")
+
+
+class ManifestsRegistry(unittest.TestCase):
+    def test_builtins_round_trip_and_bad_manifests(self):
+        reg = C.Registry()
+        for ref in reg.refs():
+            m = reg.get(ref)
+            self.assertEqual(C.validate_manifest(json.loads(json.dumps(m.to_dict()))), m)
+        d = reg.get("p3-two-hop@1.0.0").to_dict()
+        for b in (dict(side_effects="writes"), dict(role="actor"), dict(version="1"),
+                  dict(consumes=["dream"]), dict(consumes=[]), dict(capabilities=["omniscient"]),
+                  dict(max_work_per_tick=0), dict(name="Bad Name"),
+                  dict(config={"k": {"type": "int", "min": 5, "max": 1, "default": 2}}),
+                  dict(config={"k": {"type": "int", "min": 0, "max": 9, "default": 99}})):
             with self.assertRaises(ValueError, msg=b):
-                validate_record(rec(**b))
+                C.validate_manifest({**d, **b})
 
-    def test_sensitivity_order(self):
-        self.assertEqual(most_restrictive(["public", "restricted", "internal"]), "restricted")
-        self.assertEqual(most_restrictive([]), "public")
-
-
-class Manifests(unittest.TestCase):
-    def test_builtin_manifests_validate(self):
-        for m in MANIFESTS.values():
-            self.assertEqual(validate_manifest(json.loads(json.dumps(m.to_dict()))), m)
-
-    def test_bad_manifest_and_side_effects(self):
-        d = MANIFESTS["p3.two_hop"].to_dict()
-        for b in (dict(side_effects="writes files"), dict(role="actor"), dict(version="1"),
-                  dict(produces=["dream"]), dict(max_work_per_tick=0)):
-            with self.assertRaises(ValueError, msg=b):
-                validate_manifest({**d, **b})
+    def test_registry_is_explicit(self):
+        reg = C.Registry()
+        with self.assertRaises(ValueError):
+            reg.get("note-review@0.1.0")
+        m = reg.register_file(os.path.join(ROOT, "examples", "components", "note_review.json"))
+        self.assertEqual(m.ref, "note-review@0.1.0")
+        with self.assertRaises(ValueError):
+            reg.register_file(os.path.join(ROOT, "examples", "components", "note_review.json"))
+        with self.assertRaises(ValueError):
+            C.resolve_config(m, {"min_length": 0})
+        self.assertEqual(C.resolve_config(m, {}), {"min_length": 20})
 
 
 class Compositions(unittest.TestCase):
-    def test_examples_check(self):
-        d = os.path.join(ROOT, "examples", "compositions")
-        for f in sorted(os.listdir(d)):
-            with open(os.path.join(d, f)) as fh:
-                self.assertEqual(check_composition(json.load(fh))["side_effects"], ["none"], f)
+    def test_examples_are_admissible(self):
+        reg = C.Registry()
+        for f in sorted(os.listdir(os.path.join(ROOT, "examples", "compositions"))):
+            self.assertTrue(C.check_composition(comp(f), reg)["admissible"], f)
 
-    def test_incompatible_compositions_rejected(self):
-        with open(os.path.join(ROOT, "examples", "compositions", "reference-p3-p1.json")) as fh:
-            good = json.load(fh)
+    def test_inadmissible(self):
+        reg = C.Registry()
+        good = comp("research-p3-p1.json")
         muts = [lambda x: x.update(permissions=["network"]),
-                lambda x: x["components"].append({"id": "gen", "manifest": "p3.bounded", "config": {}}),
-                lambda x: x["components"][0].update(manifest="p9.unknown"),
+                lambda x: x["components"].append(dict(x["components"][0])),
+                lambda x: x["components"][0].update(component="p9-unknown@1.0.0"),
                 lambda x: x["components"][0].update(config={"compute": 0}),
                 lambda x: x["components"][0].update(config={"speed": 1}),
-                lambda x: x["connections"].append({"from": "sel", "to": "gen", "kind": "outcome"}),
-                lambda x: x["connections"].append({"from": "gen", "to": "ghost", "kind": "candidate"}),
-                lambda x: x.update(schema=2)]
+                lambda x: x["components"][0].update(id="host"),
+                lambda x: x["components"][0].update(enabled="yes"),
+                lambda x: x["components"][0].update(enabled=False),
+                lambda x: x["budgets"].update(work_per_tick=10),
+                lambda x: x["budgets"].pop("proposal_ttl"),
+                lambda x: x.update(schema=1)]
         for i, m in enumerate(muts):
             bad = json.loads(json.dumps(good))
             m(bad)
             with self.assertRaises(ValueError, msg=i):
-                check_composition(bad)
+                C.check_composition(bad, reg)
 
 
 class Conformance(unittest.TestCase):
-    def test_builtin_components_conform(self):
-        for g in ("two_hop", "bounded", "pairwise_filtered"):
-            rep = conformance(lambda g=g: HypothesisGenerator(g))
-            self.assertTrue(all(rep.values()), (g, rep))
-        for g in ("periodic_hashed", "eligible_random", "gbc"):
-            rep = conformance(lambda g=g: ItemScheduler(g))
-            self.assertTrue(all(rep.values()), (g, rep))
-        rep = selector_conformance(InterestSelector)
-        self.assertTrue(all(rep.values()), rep)
+    def test_builtins_conform(self):
+        reg = C.Registry()
+        for ref in reg.refs():
+            rep = C.conformance(reg, ref)
+            self.assertTrue(rep["passed"], (ref, rep["failures"]))
 
-    def test_conformance_catches_a_bad_component(self):
-        class Bad(Component):
-            manifest = Manifest("bad", "1.0.0", "generator", ("evidence",), ("candidate",), {},
-                                "none", "nothing", 10)
+    def test_bad_components_fail_with_structured_failures(self):
+        class Bad:
             n = 0
 
-            def propose(self, evidence, budget, tick):
-                Bad.n += 1                                     # hidden global: not deterministic
-                evidence[0].body["claim"] = "changed"          # mutates its input
-                return [validate_record(rec(id=f"c{tick}-{i}-{Bad.n}", provenance=["nowhere"],
-                                            reason="unspecified", sensitivity="public"))
-                        for i in range(budget + 1)]
+            def __init__(self, cfg, ident):
+                pass
 
-        rep = conformance(Bad)
-        for k in ("budget_respected", "deterministic", "inputs_not_mutated", "provenance_resolves",
-                  "reason_codes_present", "sensitivity_propagated", "cost_reported"):
-            self.assertFalse(rep[k], k)
+            def propose(self, view, budget, tick):
+                Bad.n += 1
+                if view:
+                    view[0]["body"]["claim"] = "changed"
+                return [{"target": "t", "claim": "c", "test": "x", "reason": "Bad Reason",
+                         "provenance": ["nowhere"], "body": {"n": Bad.n}}] * (budget + 1)
 
-    def test_cli(self):
-        r = subprocess.run([sys.executable, "-m", "noogenesis.components", "conformance"], cwd=ROOT,
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
+            def observe(self, p, o):
+                raise RuntimeError("observe crashed")
 
+            def state(self):
+                return {"f": float("nan")}
 
-class Reference(unittest.TestCase):
-    def test_reference_loop_runs_with_and_without_selector(self):
-        a = reference_loop(3000, ticks=5)
-        b = reference_loop(3000, ticks=5, use_selector=False)
-        self.assertEqual(a["proposed"], b["proposed"])
-        self.assertEqual(a["true"] + a["false"], a["proposed"])
+            def load(self, s):
+                pass
+
+            def last_work(self):
+                return -1
+
+        reg = C.Registry()
+        reg.register(C.Manifest("bad", "0.0.1", "generator", ("note",), ("deterministic",), {}, 10), Bad)
+        rep = C.conformance(reg, "bad@0.0.1")
+        self.assertFalse(rep["passed"])
+        for k in ("output_shape", "budget_respected", "zero_budget_yields_nothing", "provenance_resolves",
+                  "work_reported", "state_round_trip"):
+            self.assertFalse(rep["mandatory"][k], k)
+        self.assertTrue(rep["failures"])
+
+    def test_static_selector_passes_mandatory_without_learning(self):
+        class Static:
+            def __init__(self, cfg, ident):
+                pass
+
+            def select(self, ps, budget, tick):
+                return ps[:budget]
+
+            def observe(self, p, o):
+                pass
+
+            def state(self):
+                return {}
+
+            def load(self, s):
+                pass
+
+            def last_work(self):
+                return 0
+
+        reg = C.Registry()
+        reg.register(C.Manifest("static", "1.0.0", "selector", (), (), {}, 10), Static)
+        rep = C.conformance(reg, "static@1.0.0")
+        self.assertTrue(rep["passed"], rep["failures"])
+        self.assertNotIn("learns_from_outcomes", rep["optional"])
 
 
 if __name__ == "__main__":
