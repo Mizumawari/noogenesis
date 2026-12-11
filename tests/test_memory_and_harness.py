@@ -158,3 +158,56 @@ class RecombinationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecondPassTests(unittest.TestCase):
+    def _safety(self, i, src, t, **kw):
+        from noogenesis.events import Event
+        return Event(id=i, source=src, observed_at=t, type="safety_violation",
+                     entity="a", dedup_key="safety:a", **kw)
+
+    def test_safety_ids_are_scoped_by_source(self):
+        st = {}
+        out = preprocess([self._safety("x", "p1", 1.0), self._safety("x", "p2", 2.0),
+                          self._safety("x", "p1", 3.0)], 30.0, 60.0, end=10.0, stats=st)
+        got = [(e.source, e.id) for e in out if e.type == "safety_violation"]
+        self.assertEqual(got, [("p1", "x"), ("p2", "x")])
+        self.assertEqual(st["safety_repeats"], 1)
+
+    def test_stale_safety_is_delivered_and_counted(self):
+        st = {}
+        e = self._safety("s", "p", 0.0, ingested_at=100.0, ttl=5.0)
+        out = preprocess([e], 30.0, 60.0, end=200.0, stats=st)
+        delivered = [x for x in out if x.type == "safety_violation"]
+        self.assertEqual(len(delivered), 1)
+        self.assertIn("stale", delivered[0].tags)
+        self.assertEqual(st["safety_stale"], 1)
+
+    def test_replay_bounds_validated_and_applied(self):
+        from noogenesis.events import Event
+        for bad in (dict(tick=0), dict(tick=-1), dict(tick=float("nan")),
+                    dict(start=float("inf")), dict(end=-5.0, start=0.0)):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    preprocess([], 30.0, 60.0, **bad)
+        mk = lambda i, t: Event(id=i, source="s", observed_at=t, type="minor_anomaly",
+                                entity="a", dedup_key=i)
+        st = {}
+        out = preprocess([mk("pre", 5.0), mk("in", 50.0), mk("post", 500.0)], 30.0, 1.0,
+                         start=10.0, end=100.0, stats=st)
+        self.assertEqual([e.id for e in out if e.type == "minor_anomaly"], ["in"])
+        self.assertEqual((st["before_start"], st["after_end"]), (1, 1))
+
+    def test_dedup_and_scorer_retention_is_bounded(self):
+        from noogenesis.events import Deduplicator, Event
+        from noogenesis.salience import SalienceConfig, SalienceScorer
+        d = Deduplicator(10.0)
+        s = SalienceScorer(SalienceConfig(type_weights={"x": 1.0}, novelty_horizon=10.0))
+        for i in range(5000):
+            e = Event(id=str(i), source="s", observed_at=i * 100.0, type="x",
+                      entity="a", dedup_key=f"k{i}")
+            d.accept(e)
+            s.score(e)
+        self.assertLess(len(d), Deduplicator.PRUNE_EVERY + 1)
+        self.assertLess(len(s), SalienceScorer.PRUNE_EVERY + 1)
+        self.assertGreater(d.evicted, 0)

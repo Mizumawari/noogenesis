@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable
 
 from .events import Deduplicator, Event, MissingDataDetector
@@ -19,47 +20,70 @@ def preprocess(raw: list[Event], heartbeat_interval: float, dedup_window: float,
                stats: dict | None = None) -> list[Event]:
     """Deterministic event pipeline; no model calls.
 
-    - Input is replayed in arrival order. Out-of-order input is reordered
-      explicitly (stable) and counted, never silently assumed sorted.
-    - Events already stale on arrival (TTL) are dropped and counted.
-    - Safety events bypass generic deduplication; only exact repeats of the
-      same event id are suppressed, so two distinct safety incidents with
-      the same key are both delivered.
-    - Heartbeats go to the missing-data detector, which ticks on the replay
-      clock through ``end`` (default: last arrival + one tick), so a
-      terminal outage is still reported. ``expected`` streams are
+    Replay interval: events with ``start <= arrival <= end`` are processed;
+    events outside it are excluded and counted (``before_start``,
+    ``after_end``). Ticks run on the grid ``start + k * tick`` up to ``end``
+    (default: last arrival + one tick), so a terminal outage is reported.
+
+    - Out-of-order input is reordered explicitly (stable) and counted.
+    - Ordinary events already stale on arrival (TTL) are dropped and counted.
+    - Safety events are never dropped for staleness: they are delivered,
+      tagged ``stale``, and counted as ``safety_stale``. They bypass generic
+      deduplication; only an exact retransmission (same source and id) is
+      suppressed, so different producers reusing an id are both delivered.
+    - Heartbeats go to the missing-data detector; ``expected`` streams are
       registered at ``start``.
     """
+    for name, v in (("tick", tick), ("start", start), ("heartbeat_interval", heartbeat_interval),
+                    ("dedup_window", dedup_window)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError(f"{name} must be a finite number")
+    if tick <= 0:
+        raise ValueError("tick must be positive")
+    if end is not None and (not math.isfinite(end) or end < start):
+        raise ValueError("end must be finite and >= start")
     st = stats if stats is not None else {}
-    st.update(reordered=0, stale_dropped=0, deduplicated=0, safety_repeats=0)
+    st.update(reordered=0, stale_dropped=0, deduplicated=0, safety_repeats=0,
+              safety_stale=0, before_start=0, after_end=0)
     for prev, cur in zip(raw, raw[1:]):
         if cur.arrival < prev.arrival:
             st["reordered"] += 1
     ordered = sorted(raw, key=lambda e: e.arrival)       # stable
+    inside = []
+    for e in ordered:
+        if e.arrival < start:
+            st["before_start"] += 1
+        elif end is not None and e.arrival > end:
+            st["after_end"] += 1
+        else:
+            inside.append(e)
     dedup = Deduplicator(dedup_window)
     mdd = MissingDataDetector(heartbeat_interval, gap_tolerance, expected, start)
-    seen_safety: set[str] = set()
+    seen_safety: set[tuple[str, str]] = set()
     out: list[Event] = []
     next_tick = start + tick
-    for e in ordered:
+    for e in inside:
         while e.arrival >= next_tick:
             out.extend(mdd.tick(next_tick))
             next_tick += tick
-        if e.expired(e.arrival):
+        if e.type in safety_types:
+            if (e.source, e.id) in seen_safety:
+                st["safety_repeats"] += 1
+                continue
+            seen_safety.add((e.source, e.id))
+            if e.expired(e.arrival):
+                st["safety_stale"] += 1
+                e = replace(e, tags=tuple(e.tags) + ("stale",))
+            out.append(e)
+        elif e.expired(e.arrival):
             st["stale_dropped"] += 1
         elif e.type == "heartbeat":
             out.extend(mdd.observe(e))
-        elif e.type in safety_types:
-            if e.id in seen_safety:
-                st["safety_repeats"] += 1
-            else:
-                seen_safety.add(e.id)
-                out.append(e)
         elif dedup.accept(e):
             out.append(e)
         else:
             st["deduplicated"] += 1
-    last = ordered[-1].arrival if ordered else start
+    last = inside[-1].arrival if inside else start
     stop = end if end is not None else last + tick
     while next_tick <= stop:
         out.extend(mdd.tick(next_tick))

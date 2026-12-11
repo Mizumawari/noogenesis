@@ -67,14 +67,25 @@ class SalienceScorer:
     so a flapping signal loses influence instead of dominating attention.
     """
 
+    PRUNE_EVERY = 1024
+
     def __init__(self, cfg: SalienceConfig) -> None:
         self.cfg = cfg
         self._seen: dict[str, deque[float]] = {}
+        self._n = 0
+
+    def __len__(self) -> int:
+        return len(self._seen)
 
     def score(self, event: Event) -> float:
         w = self.cfg.type_weights.get(event.type, self.cfg.default_weight)
         if w == 0.0:
             return 0.0
+        self._n += 1
+        if self._n % self.PRUNE_EVERY == 0:        # bounded retention
+            for k in [k for k, q in self._seen.items()
+                      if not q or event.arrival - q[-1] > self.cfg.novelty_horizon]:
+                del self._seen[k]
         q = self._seen.setdefault(event.key, deque())
         while q and event.arrival - q[0] > self.cfg.novelty_horizon:
             q.popleft()

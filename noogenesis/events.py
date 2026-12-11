@@ -124,18 +124,34 @@ class Deduplicator:
     count once per window, not once per emission.
     """
 
+    PRUNE_EVERY = 1024
+
     def __init__(self, window: float) -> None:
         if window <= 0:
             raise ValueError("window must be positive")
         self.window = window
         self._last: dict[str, float] = {}
+        self._n = 0
+        self.evicted = 0          # keys forgotten after their window passed
 
     def accept(self, event: Event) -> bool:
+        self._n += 1
+        if self._n % self.PRUNE_EVERY == 0:
+            self._prune(event.arrival)
         last = self._last.get(event.key)
         if last is not None and event.arrival - last < self.window:
             return False
         self._last[event.key] = event.arrival
         return True
+
+    def _prune(self, now: float) -> None:
+        stale = [k for k, t in self._last.items() if now - t >= self.window]
+        for k in stale:
+            del self._last[k]
+        self.evicted += len(stale)
+
+    def __len__(self) -> int:
+        return len(self._last)
 
 
 class MissingDataDetector:
