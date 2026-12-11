@@ -1,0 +1,16 @@
+{"source": "s", "observed_at": 0, "type": "x", "entity": "e"}
+{"id": "", "source": "s", "observed_at": 0, "type": "x", "entity": "e"}
+{"id": "i3", "observed_at": 0, "type": "x", "entity": "e"}
+{"id": "i4", "source": "s", "type": "x", "entity": "e"}
+{"id": "i5", "source": "s", "observed_at": 0, "entity": "e"}
+{"id": "i6", "source": "s", "observed_at": 0, "type": "x"}
+{"id": "i7", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "confidence": 2}
+{"id": "i8", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "magnitude": -1}
+{"id": "i9", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "schema": 2}
+{"id": "i10", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "sensitivity": "secret"}
+{"id": "i11", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "ttl": 0}
+{"id": "i12", "source": "s", "observed_at": 1e999, "type": "x", "entity": "e"}
+{"id": "i13", "source": "s", "observed_at": "0", "type": "x", "entity": "e"}
+{"id": "i14", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "tags": "abc"}
+{"id": "i15", "source": "s", "observed_at": 0, "type": "x", "entity": "e", "magnitude": true}
+[1, 2, 3]

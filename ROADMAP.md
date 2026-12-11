@@ -4,6 +4,8 @@ All milestones are proposals. No benchmark results are claimed.
 
 ## P0 — Minimal offline experiments
 
+Status (2026-12-11, revised after review): first synthetic-data harness implemented (issue #1, `noogenesis/`). Key findings so far: deterministic missing-data detection (including streams that never start and terminal outages) and the safety lane work without model calls; a plain distinct-key rolling-count rule matched the scalar salience integrator within ±0.02 F1 when both were tuned on training seeds, so the integrator shows no demonstrated advantage; random memory sampling is a strong baseline for recombination. See [docs/results/P0-offline-2026-12-11.md](docs/results/P0-offline-2026-12-11.md). Open: an independently written fixture or public event log with pre-registered labels, persistent state (condition D), and a model-backed generator with blinded review.
+
 Use synthetic or explicitly public event and research logs. No private trading data, live execution, paid services or always-on infrastructure required. Implement replay, a deterministic baseline, seeded sampling, bounded candidate queue and expiry.
 
 Compare under equal data, model and inference budget:

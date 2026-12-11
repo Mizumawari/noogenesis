@@ -1,0 +1,4 @@
+{"id": "v1", "source": "sensor", "observed_at": 0, "type": "heartbeat", "entity": "a"}
+{"id": "v2", "source": "sensor", "observed_at": 12.5, "type": "minor_anomaly", "entity": "e01", "magnitude": 0.8, "confidence": 1.0, "ingested_at": null, "evidence_ref": "", "ttl": null, "dedup_key": "minor:e01:sensor2", "sensitivity": "public", "tags": [], "schema": 1}
+{"id": "v3", "source": "sensor", "observed_at": 1.0, "ingested_at": 2.5, "type": "major_anomaly", "entity": "e02", "magnitude": 5, "confidence": 0.5, "ttl": 30, "sensitivity": "restricted", "tags": ["x", "y"]}
+{"id": "v4", "source": "sensor", "observed_at": 3, "type": "x", "entity": "e", "magnitude": 0, "confidence": 0, "sensitivity": "internal", "unknown_field_is_ignored": true}

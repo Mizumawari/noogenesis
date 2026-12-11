@@ -27,4 +27,4 @@ Independent hosts may voluntarily contribute [adoption reports](docs/REPORTING.m
 
 Distinguish established evidence, first-person observations, analogies, engineering hypotheses and measured outcomes. Do not claim consciousness from anthropomorphic behavior or self-reports. Any personal observations require explicit publication consent; use anonymized/generalized design principles by default. Do not copy private project artifacts. Cite primary literature when making scientific claims.
 
-License selection is pending maintainer approval. Public visibility alone does not authorize unrestricted reuse or redistribution. Do not incorporate third-party code or data without compatible permissions. Contributors should clarify licensing before submitting substantive code.
+The project is licensed under the [Apache License 2.0](LICENSE). Contributions are accepted under the same license (Apache-2.0 section 5). Do not incorporate third-party code or data unless its license is compatible, and record its source and license in the PR.

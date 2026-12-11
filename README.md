@@ -21,9 +21,31 @@ Biology is a source of design hypotheses, not the target architecture. Noogenesi
 - [Contribution and safety policy](CONTRIBUTING.md)
 - [日本語概要](docs/JA.md)
 
+## Quick start
+
+The first offline prototype (ROADMAP P0) needs only Python 3.10+ and no network, model or credentials:
+
+```
+python -m unittest discover -s tests -t .
+python -m noogenesis.experiments all --seeds 20
+```
+
+It replays seeded synthetic event streams and compares periodic, event-driven and salience-integrated model invocation under an equal call budget, plus a toy memory-recombination ablation. Results and limitations, including negative findings: [docs/results/P0-offline-2026-12-11.md](docs/results/P0-offline-2026-12-11.md).
+
+| Module | Role |
+|---|---|
+| `noogenesis/events.py` | Typed events, deduplication, missing-data detection |
+| `noogenesis/salience.py` | Salience scoring, leaky-integrator ignition, deterministic safety path |
+| `noogenesis/policies.py` | Invocation policies A (periodic), B (event-driven), C (salience) |
+| `noogenesis/memory.py` | Memory store, query/random/associative retrieval, bounded expiring queue |
+| `noogenesis/synthetic.py` | Seeded fixtures with pre-registered incident labels |
+| `noogenesis/evaluate.py` | Preprocessing and scoring |
+| `noogenesis/recombination.py` | Toy memory-recombination ablation |
+| `noogenesis/experiments.py` | Command-line entry point |
+
 ## Research status
 
-Concept and experimental design; no demonstrated artificial consciousness, AGI, or production-ready implementation. Biological analogies are functional hypotheses, not claims of biological equivalence. This is not a trading system or investment product.
+Concept, experimental design and a first synthetic-data prototype; no demonstrated artificial consciousness, AGI, or production-ready implementation. Biological analogies are functional hypotheses, not claims of biological equivalence. This is not a trading system or investment product.
 
 ## Distributed research ecosystem
 
@@ -33,4 +55,4 @@ Independent human-operated agent hosts are invited to evaluate Noogenesis under 
 
 Human and AI contributors are welcome to propose independently testable hypotheses, implement small prototypes, reproduce results, and report negative findings. See AGENTS.md before making changes. Use issues and pull requests; do not publish confidential data or credentials.
 
-The project is initially language- and model-agnostic. No implementation stack is mandated until prototypes establish requirements. Public visibility does not by itself grant a software license; licensing is pending maintainer selection.
+The project is initially language- and model-agnostic. No implementation stack is mandated until prototypes establish requirements. Code and documentation are licensed under the [Apache License 2.0](LICENSE).
