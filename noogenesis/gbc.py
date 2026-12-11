@@ -1,211 +1,412 @@
-"""Offline endogenous candidate generation (GBC, first bounded version).
+"""Offline endogenous scheduling of stored items (GBC, v2).
 
-Generative Background Cognition here means: with no new external stimulus,
-on deterministic idle ticks with a finite budget, look at typed memory
-(unresolved questions, contradiction pairs, failed hypotheses with revisit
-conditions) and propose inspectable candidate tasks. It never executes a
-task, calls a tool, or changes permissions. Proposal count is reported
-separately from verified utility.
+Scope: on deterministic idle ticks with a fixed budget, decide which
+already represented item (an unresolved question, a contradiction pair or a
+failed hypothesis with a revisit condition) to propose for re-examination.
+It does not generate new hypotheses or relations, never executes a task,
+calls a tool or changes permissions. Proposal count is reported separately
+from verified utility.
 
-Scope: this is endogenous *scheduling* of already represented items (which
-stored question, contradiction or failed hypothesis to revisit now). It does
-not generate new hypotheses or new relations. ``make_history`` is a causal
-replay of prerecorded observations (evidence ticks are revealed as the
-clock passes them), not a frozen no-input condition.
+v2 (review on PR #9):
 
-Pieces:
-
-- :class:`MemoryItem` - typed, with evidence references and a visible
-  revisit condition. Items are deduplicated on insert by a semantic key
-  (kind, topic, normalised text), so a duplicate storm collapses to one.
-- :class:`Ledger` - durable record of what was proposed: per semantic key
-  first/last tick, status (pending, expired, adjudicated), cooldown,
-  suppression with reason codes, and counters. Saved atomically; a restart
-  from the ledger continues exactly as an uninterrupted run.
-- Generators with the same per-tick budget ``k``: ``none``, ``periodic``
-  (round-robin review), ``random`` (random retrieval), ``priority`` (a
-  static priority queue with cooldown) and ``gbc`` (eligibility from the
-  revisit conditions, cooldown, expiry, back-pressure and dedup).
-- :func:`adjudicate` - an independent judge that sees hidden ground truth
-  the generators never see, and decides whether a candidate was an
-  actionable, novel test at that tick. The fixture is synthetic and written
-  by the same author as the generators: the GBC eligibility rules are
-  aligned with the hidden truth by construction, so a GBC win here only
-  shows the machinery works, not that it finds real opportunities.
+- **Typed identity with revisions.** Items have an explicit stable ``id``
+  and ``revision``. Re-adding identical content is a duplicate; a higher
+  revision replaces; different content at the same or lower revision is a
+  conflict. Original text and provenance are kept. Lexically similar texts
+  under different ids are counted, never merged (lexical similarity is not
+  semantic equivalence).
+- **Attempts.** Every proposal is an attempt with a unique id, bound to the
+  item revision and the memory revision it was made from, carrying the
+  test specification (the item text) and evidence refs. Results are
+  recorded per attempt through one idempotent API with terminal states:
+  completed, not_useful, late (arrived after expiry: does not count),
+  superseded (item resolved or revised meanwhile), expired.
+- **Shared lifecycle.** Every generator, baselines included, goes through
+  the same admission: suppression, one pending attempt per item, cooldown,
+  per-item attempt cap, back-pressure on pending attempts.
+- **Durable run.** :class:`RunStore` commits memory, ledger, pending
+  deliveries, stats and tick together, once per tick, with a single-writer
+  lock and run binding; real SIGKILL tests show a resumed run equals an
+  uninterrupted one.
+- **Cost is measured:** items scanned per tick and CPU time.
+  ``gbc_indexed`` makes the same selections as ``gbc`` from a due-time
+  index.
+- **Histories:** ``replay`` (prerecorded observations revealed as the clock
+  passes them), ``frozen`` (all evidence before the start, nothing new),
+  and ``large`` (600 items, sparse and partly misleading conditions).
+  The adjudicator holds hidden ground truth the generators never see, but
+  it is written by the same author: separate in code, not independent
+  validation.
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
+import heapq
 import json
 import os
 import random
 import re
 import statistics
 import tempfile
-from dataclasses import asdict, dataclass, field
+import time
+from dataclasses import asdict, dataclass, field, fields
 
 KINDS = ("question", "contradiction", "failed_hypothesis")
-GENERATORS = ("none", "periodic", "random", "priority", "gbc")
-LEDGER_VERSION = 1
+GENERATORS = ("none", "periodic", "random", "priority", "eligible_random", "gbc", "gbc_indexed")
+HISTORIES = ("replay", "frozen", "large")
+RUN_VERSION = 2
+_ID = re.compile(r"^[A-Za-z0-9_.:#-]{1,128}$")
+MAX_ITEMS = 100_000
+MAX_EVIDENCE_REFS = 16
+MAX_SUPPRESSED = 10_000
+MAX_TERMINAL_ATTEMPTS = 100_000
+ADJUDICATION_DELAY = 3
+_PRIORITY = {"contradiction": 0, "failed_hypothesis": 1, "question": 2}
+INF = 10 ** 12
 
 
-def _key(*parts) -> str:
-    return hashlib.sha256(json.dumps(list(parts), separators=(",", ":")).encode()).hexdigest()[:24]
+def _int(v, name: str, lo: int, hi: int = 10 ** 12) -> None:
+    if type(v) is not int or not lo <= v <= hi:
+        raise ValueError(f"{name} must be an int in [{lo}, {hi}]")
 
 
-def normalise(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
+def _digest(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=False).encode()).hexdigest()
 
+
+def lexical_key(text: str) -> str:
+    """Case and whitespace only; punctuation such as - < > is kept."""
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+# ---- memory --------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class MemoryItem:
+    id: str
     kind: str
     topic: str
     text: str
     created_at: int
     evidence: tuple[str, ...] = ()
-    after_tick: int = 0               # failed hypothesis: earliest revisit
-    needs_new_evidence: bool = False  # failed hypothesis: only after new evidence on topic
-    stale_after: int = 0              # question: revisit when no evidence for this long
-    resolved: bool = False
+    after_tick: int = 0
+    needs_new_evidence: bool = False
+    stale_after: int = 0
+    revision: int = 1
 
     def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not _ID.match(self.id):
+            raise ValueError("id must match [A-Za-z0-9_.:#-]{1,128}")
         if self.kind not in KINDS:
             raise ValueError(f"unknown kind {self.kind}")
-        if not self.topic or not normalise(self.text):
-            raise ValueError("topic and text required")
+        if not isinstance(self.topic, str) or not 0 < len(self.topic) <= 128:
+            raise ValueError("topic required")
+        if not isinstance(self.text, str) or not self.text.strip() or len(self.text) > 2000:
+            raise ValueError("text required (at most 2000 chars)")
+        _int(self.created_at, "created_at", -INF)
+        _int(self.after_tick, "after_tick", -INF)
+        _int(self.stale_after, "stale_after", 0)
+        _int(self.revision, "revision", 1)
+        if type(self.needs_new_evidence) is not bool:
+            raise ValueError("needs_new_evidence must be a bool")
+        if not isinstance(self.evidence, tuple) or len(self.evidence) > MAX_EVIDENCE_REFS \
+                or not all(isinstance(e, str) and 0 < len(e) <= 256 for e in self.evidence):
+            raise ValueError("evidence must be a tuple of up to 16 refs")
         if self.kind == "contradiction" and len(self.evidence) != 2:
             raise ValueError("a contradiction cites exactly two evidence refs")
 
-    @property
-    def key(self) -> str:
-        return _key(self.kind, self.topic, normalise(self.text))
+    def content(self) -> dict:
+        d = asdict(self)
+        d["evidence"] = list(self.evidence)
+        return d
 
 
 @dataclass
 class Memory:
-    """Read-only for generators. Evidence log: topic -> sorted ticks."""
-
     items: dict[str, MemoryItem] = field(default_factory=dict)
-    evidence_log: dict[str, list[int]] = field(default_factory=dict)
-    inserts_deduplicated: int = 0
+    resolved: dict[str, dict] = field(default_factory=dict)          # id -> {tick, attempt}
+    evidence_log: dict[str, list[int]] = field(default_factory=dict)  # topic -> sorted ticks
+    revision: int = 0
+    counts: dict[str, int] = field(default_factory=dict)
+    max_items: int = MAX_ITEMS
+    _lex: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+
+    def _count(self, k: str) -> None:
+        self.counts[k] = self.counts.get(k, 0) + 1
 
     def add(self, item: MemoryItem) -> str:
-        if item.key in self.items:
-            self.inserts_deduplicated += 1
-        else:
-            self.items[item.key] = item
-        return item.key
+        """Returns added, duplicate, revised or conflict."""
+        old = self.items.get(item.id)
+        if old is not None:
+            if old.content() == item.content():
+                self._count("duplicate")
+                return "duplicate"
+            if item.revision > old.revision:
+                self.items[item.id] = item
+                self.revision += 1
+                self._count("revised")
+                return "revised"
+            self._count("conflict")
+            return "conflict"
+        if len(self.items) >= self.max_items:
+            raise OverflowError("memory full")
+        lks = _digest([item.kind, item.topic, lexical_key(item.text)])
+        if lks in self._lex:
+            self._count("lexical_duplicate_kept_separate")
+        self._lex.setdefault(lks, item.id)
+        self.items[item.id] = item
+        self.revision += 1
+        self._count("added")
+        return "added"
 
-    def resolve(self, key: str) -> None:
-        it = self.items[key]
-        self.items[key] = MemoryItem(**{**asdict(it), "evidence": it.evidence, "resolved": True})
+    def resolve(self, item_id: str, tick: int, attempt: str) -> None:
+        self.resolved[item_id] = {"tick": tick, "attempt": attempt}
+        self.revision += 1
 
-    def last_evidence(self, topic: str, before: int) -> int | None:
-        ts = [t for t in self.evidence_log.get(topic, ()) if t <= before]
+    def visible(self, tick: int) -> list[MemoryItem]:
+        """Unresolved items that exist at ``tick`` (no future-created items)."""
+        return [it for it in self.items.values()
+                if it.created_at <= tick and it.id not in self.resolved]
+
+    def last_evidence(self, topic: str, tick: int) -> int | None:
+        ts = [t for t in self.evidence_log.get(topic, ()) if t <= tick]
         return max(ts) if ts else None
 
-    def has_evidence_after(self, topic: str, after: int, until: int) -> bool:
-        return any(after < t <= until for t in self.evidence_log.get(topic, ()))
+    def has_evidence_after(self, topic: str, after: int, tick: int) -> bool:
+        return any(after < t <= tick for t in self.evidence_log.get(topic, ()))
 
+    def to_dict(self) -> dict:
+        return {"items": {k: v.content() for k, v in sorted(self.items.items())},
+                "resolved": dict(sorted(self.resolved.items())),
+                "evidence_log": {k: list(v) for k, v in sorted(self.evidence_log.items())},
+                "revision": self.revision, "counts": dict(sorted(self.counts.items())),
+                "max_items": self.max_items}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Memory":
+        if set(d) != {"items", "resolved", "evidence_log", "revision", "counts", "max_items"}:
+            raise ValueError("memory keys mismatch")
+        m = cls(max_items=d["max_items"], revision=d["revision"], counts=dict(d["counts"]))
+        for k, v in d["items"].items():
+            it = MemoryItem(**{**v, "evidence": tuple(v["evidence"])})
+            if it.id != k:
+                raise ValueError("item id mismatch")
+            m.items[k] = it
+            m._lex.setdefault(_digest([it.kind, it.topic, lexical_key(it.text)]), it.id)
+        for k, v in d["resolved"].items():
+            if k not in m.items or set(v) != {"tick", "attempt"}:
+                raise ValueError("invalid resolution")
+        m.resolved = {k: dict(v) for k, v in d["resolved"].items()}
+        for k, v in d["evidence_log"].items():
+            if not all(type(t) is int for t in v) or v != sorted(v):
+                raise ValueError("invalid evidence log")
+        m.evidence_log = {k: list(v) for k, v in d["evidence_log"].items()}
+        return m
+
+
+# ---- candidates, attempts and the ledger --------------------------------------------
 
 @dataclass(frozen=True)
 class Candidate:
-    """A proposed task. Inspectable; never executed here."""
+    """A proposed re-examination. Inspectable; never executed here."""
 
-    key: str              # semantic key of the item it is about
+    attempt_id: str
+    item_id: str
+    item_revision: int
+    memory_revision: int
     kind: str
     topic: str
-    reason: str           # reason code
+    spec: str             # what to re-examine: the stored question / claim / hypothesis
+    reason: str
     tick: int
     expires: int
     provenance: tuple[str, ...]
 
 
 @dataclass
-class LedgerEntry:
-    first_tick: int
-    last_tick: int
-    proposals: int = 1
-    status: str = "pending"     # pending | expired | adjudicated_useful | adjudicated_not_useful
+class Attempt:
+    item_id: str
+    item_revision: int
+    tick: int
+    expires: int
+    status: str = "pending"   # pending|completed|not_useful|late|superseded|expired
+    result_ref: str = ""
+    closed_at: int | None = None
+
+
+TERMINAL = ("completed", "not_useful", "late", "superseded", "expired")
 
 
 @dataclass
-class Ledger:
-    entries: dict[str, LedgerEntry] = field(default_factory=dict)
-    suppressed: dict[str, str] = field(default_factory=dict)    # key -> reason
-    counts: dict[str, int] = field(default_factory=dict)
-    cursor: int = 0                                           # periodic review position
-    tick: int = -1
-    version: int = LEDGER_VERSION
-
-    def count(self, k: str, n: int = 1) -> None:
-        self.counts[k] = self.counts.get(k, 0) + n
-
-    def to_dict(self) -> dict:
-        return {"version": self.version, "tick": self.tick, "cursor": self.cursor,
-                "entries": {k: asdict(v) for k, v in sorted(self.entries.items())},
-                "suppressed": dict(sorted(self.suppressed.items())),
-                "counts": dict(sorted(self.counts.items()))}
-
-    @classmethod
-    def from_dict(cls, d: dict) -> "Ledger":
-        if not isinstance(d, dict) or d.get("version") != LEDGER_VERSION:
-            raise ValueError("unsupported ledger version")
-        if set(d) != {"version", "tick", "cursor", "entries", "suppressed", "counts"}:
-            raise ValueError("ledger keys mismatch")
-        entries = {k: LedgerEntry(**v) for k, v in d["entries"].items()}
-        if any(e.status not in ("pending", "expired", "adjudicated_useful",
-                                "adjudicated_not_useful") for e in entries.values()):
-            raise ValueError("invalid ledger status")
-        return cls(entries=entries, suppressed=dict(d["suppressed"]), counts=dict(d["counts"]),
-                   cursor=int(d["cursor"]), tick=int(d["tick"]))
-
-    def save(self, path: str) -> None:
-        d = os.path.dirname(os.path.abspath(path))
-        fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(path)}.tmp.", dir=d)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self.to_dict(), f, sort_keys=True)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, path)
-            dfd = os.open(d, os.O_RDONLY)
-            try:
-                os.fsync(dfd)
-            finally:
-                os.close(dfd)
-        finally:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-
-    @classmethod
-    def load(cls, path: str) -> "Ledger":
-        with open(path, encoding="utf-8") as f:
-            return cls.from_dict(json.load(f))
+class ItemState:
+    attempts: int = 0
+    last_tick: int = -INF
+    pending: str = ""          # attempt id, if one is pending
+    completed: bool = False
 
 
 @dataclass(frozen=True)
 class GenConfig:
-    k: int = 2                 # proposals per idle tick (the equal cost)
-    cooldown: int = 10         # ticks before the same key may be proposed again
-    ttl: int = 5               # pending candidate expires after this many ticks
-    max_pending: int = 6       # back-pressure: no new proposals while this many are pending
-    max_proposals_per_key: int = 3
+    k: int = 2
+    cooldown: int = 10
+    ttl: int = 5
+    max_pending: int = 6
+    max_attempts_per_item: int = 3
 
     def __post_init__(self) -> None:
-        if min(self.k, self.cooldown, self.ttl, self.max_pending, self.max_proposals_per_key) < 0:
-            raise ValueError("config values must be >= 0")
+        _int(self.k, "k", 0, 1000)
+        _int(self.cooldown, "cooldown", 0)
+        _int(self.ttl, "ttl", 1)
+        _int(self.max_pending, "max_pending", 1, 100_000)
+        _int(self.max_attempts_per_item, "max_attempts_per_item", 1, 1000)
+
+    def hash(self) -> str:
+        return _digest(asdict(self))
 
 
-# ---- generators -------------------------------------------------------------
+@dataclass
+class Ledger:
+    items: dict[str, ItemState] = field(default_factory=dict)
+    attempts: dict[str, Attempt] = field(default_factory=dict)
+    suppressed: dict[str, str] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    cursor: int = 0
+    tick: int = -INF
 
-_PRIORITY = {"contradiction": 0, "failed_hypothesis": 1, "question": 2}
+    def count(self, k: str, n: int = 1) -> None:
+        self.counts[k] = self.counts.get(k, 0) + n
+
+    def suppress(self, item_id: str, reason: str) -> None:
+        if len(self.suppressed) >= MAX_SUPPRESSED and item_id not in self.suppressed:
+            raise OverflowError("suppression list full")
+        if not _ID.match(reason):
+            raise ValueError("reason code must be an identifier")
+        self.suppressed[item_id] = reason
+
+    def pending_count(self) -> int:
+        return sum(1 for s in self.items.values() if s.pending)
+
+    def blocked(self, item_id: str, cfg: GenConfig, tick: int) -> str | None:
+        if item_id in self.suppressed:
+            return "suppressed"
+        s = self.items.get(item_id)
+        if s is None:
+            return None
+        if s.completed:
+            return "completed"
+        if s.pending:
+            return "pending"
+        if s.attempts >= cfg.max_attempts_per_item:
+            return "attempt_cap"
+        if tick - s.last_tick < cfg.cooldown:
+            return "cooldown"
+        return None
+
+    def open_attempt(self, it: MemoryItem, mem: Memory, reason: str, tick: int,
+                     cfg: GenConfig) -> Candidate:
+        s = self.items.setdefault(it.id, ItemState())
+        s.attempts += 1
+        aid = f"{it.id}#a{s.attempts}"
+        s.last_tick, s.pending = tick, aid
+        self.attempts[aid] = Attempt(it.id, it.revision, tick, tick + cfg.ttl)
+        self.count("proposed")
+        self.count(f"reason_{reason}")
+        return Candidate(aid, it.id, it.revision, mem.revision, it.kind, it.topic, it.text,
+                         reason, tick, tick + cfg.ttl, (it.id, *it.evidence))
+
+    def _close(self, aid: str, status: str, tick: int, ref: str = "") -> None:
+        a = self.attempts[aid]
+        a.status, a.closed_at, a.result_ref = status, tick, ref
+        s = self.items[a.item_id]
+        if s.pending == aid:
+            s.pending = ""
+        self.count(f"attempt_{status}")
+        self._trim()
+
+    def _trim(self) -> None:
+        closed = [k for k, a in self.attempts.items() if a.status in TERMINAL]
+        if len(closed) > MAX_TERMINAL_ATTEMPTS:
+            for k in sorted(closed, key=lambda k: (self.attempts[k].closed_at, k))[
+                    :len(closed) - MAX_TERMINAL_ATTEMPTS]:
+                del self.attempts[k]
+
+    def expire(self, tick: int) -> None:
+        for aid, a in sorted(self.attempts.items()):
+            if a.status == "pending" and tick > a.expires:
+                self._close(aid, "expired", tick)
+
+    def record_result(self, aid: str, useful: bool, tick: int, mem: Memory, ref: str = "") -> str:
+        """Idempotent verified-result API.
+
+        Returns completed, not_useful, late, superseded, duplicate,
+        conflict or unknown_attempt. Late results never count as completed.
+        """
+        a = self.attempts.get(aid)
+        if a is None:
+            self.count("result_unknown_attempt")
+            return "unknown_attempt"
+        want = "completed" if useful else "not_useful"
+        if a.status != "pending":
+            if a.status == want and a.result_ref == ref:
+                self.count("result_duplicate")
+                return "duplicate"
+            if a.status == "expired":
+                a.status, a.result_ref = "late", ref
+                self.count("attempt_late")
+                return "late"
+            if a.status == "late":
+                self.count("result_duplicate")
+                return "late"
+            self.count("result_conflict")
+            return "conflict"
+        if tick > a.expires:
+            self._close(aid, "late", tick, ref)
+            return "late"
+        it = mem.items.get(a.item_id)
+        if it is None or a.item_id in mem.resolved or it.revision != a.item_revision:
+            self._close(aid, "superseded", tick, ref)
+            return "superseded"
+        self._close(aid, want, tick, ref)
+        if useful:
+            self.items[a.item_id].completed = True
+            mem.resolve(a.item_id, tick, aid)
+        return want
+
+    def to_dict(self) -> dict:
+        return {"items": {k: asdict(v) for k, v in sorted(self.items.items())},
+                "attempts": {k: asdict(v) for k, v in sorted(self.attempts.items())},
+                "suppressed": dict(sorted(self.suppressed.items())),
+                "counts": dict(sorted(self.counts.items())), "cursor": self.cursor,
+                "tick": self.tick}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Ledger":
+        if not isinstance(d, dict) or set(d) != {"items", "attempts", "suppressed", "counts",
+                                                 "cursor", "tick"}:
+            raise ValueError("ledger keys mismatch")
+        af, sf = {f.name for f in fields(Attempt)}, {f.name for f in fields(ItemState)}
+        if not all(isinstance(v, dict) and set(v) == af and v["status"] in ("pending", *TERMINAL)
+                   for v in d["attempts"].values()):
+            raise ValueError("invalid attempt")
+        if not all(isinstance(v, dict) and set(v) == sf for v in d["items"].values()):
+            raise ValueError("invalid item state")
+        if len(d["suppressed"]) > MAX_SUPPRESSED:
+            raise ValueError("suppression list too large")
+        _int(d["cursor"], "cursor", 0)
+        _int(d["tick"], "tick", -INF)
+        return cls(items={k: ItemState(**v) for k, v in d["items"].items()},
+                   attempts={k: Attempt(**v) for k, v in d["attempts"].items()},
+                   suppressed=dict(d["suppressed"]), counts=dict(d["counts"]),
+                   cursor=d["cursor"], tick=d["tick"])
 
 
-def _eligible(it: MemoryItem, mem: Memory, tick: int) -> str | None:
-    """GBC eligibility. Returns a reason code, or None."""
+# ---- generators ------------------------------------------------------------------
+
+def eligibility(it: MemoryItem, mem: Memory, tick: int) -> str | None:
+    """GBC reason code from the visible revisit conditions, or None."""
     if it.kind == "contradiction":
         return "contradiction_unresolved"
     if it.kind == "failed_hypothesis":
@@ -219,246 +420,466 @@ def _eligible(it: MemoryItem, mem: Memory, tick: int) -> str | None:
     return "question_stale" if it.stale_after and tick - last >= it.stale_after else None
 
 
-def _expire(ledger: Ledger, cfg: GenConfig, tick: int) -> None:
-    for e in ledger.entries.values():
-        if e.status == "pending" and tick - e.last_tick >= cfg.ttl:
-            e.status = "expired"
-            ledger.count("expired")
+def due_tick(it: MemoryItem, mem: Memory, now: int) -> int:
+    """Earliest tick >= now at which ``it`` could become eligible, given only
+    what is known at ``now``; INF if it waits for new evidence."""
+    if it.kind == "contradiction":
+        return max(now, it.created_at)
+    if it.kind == "failed_hypothesis":
+        if it.needs_new_evidence and not mem.has_evidence_after(it.topic, it.created_at, now):
+            return INF
+        return max(now, it.after_tick, it.created_at)
+    if not it.stale_after:
+        return INF
+    last = mem.last_evidence(it.topic, now)
+    last = it.created_at if last is None else max(last, it.created_at)
+    return max(now, last + it.stale_after)
 
 
-def _blocked(ledger: Ledger, cfg: GenConfig, key: str, tick: int) -> str | None:
-    if key in ledger.suppressed:
-        return "suppressed"
-    e = ledger.entries.get(key)
-    if e is None:
-        return None
-    if e.status.startswith("adjudicated"):
-        return "already_adjudicated"
-    if e.status == "pending":
-        return "pending"
-    if tick - e.last_tick < cfg.cooldown:
-        return "cooldown"
-    if e.proposals >= cfg.max_proposals_per_key:
-        return "proposal_cap"
-    return None
+class DueIndex:
+    """Due-time heap for gbc_indexed. Rebuilt from memory at start or restart."""
+
+    def __init__(self) -> None:
+        self.heap: list[tuple[int, str]] = []
+        self.by_topic: dict[str, set[str]] = {}
+        self.rebuild_scans = 0
+
+    def rebuild(self, mem: Memory, tick: int) -> None:
+        self.heap, self.by_topic = [], {}
+        for it in mem.items.values():
+            if it.id in mem.resolved:
+                continue
+            self.rebuild_scans += 1
+            self.by_topic.setdefault(it.topic, set()).add(it.id)
+            heapq.heappush(self.heap, (due_tick(it, mem, max(tick, it.created_at)), it.id))
+
+    def on_evidence(self, topic: str, mem: Memory, tick: int) -> None:
+        for iid in sorted(self.by_topic.get(topic, ())):
+            if iid not in mem.resolved:
+                heapq.heappush(self.heap, (due_tick(mem.items[iid], mem, tick), iid))
+
+    def push(self, t: int, iid: str) -> None:
+        heapq.heappush(self.heap, (t, iid))
 
 
-def _record(ledger: Ledger, c: Candidate) -> None:
-    e = ledger.entries.get(c.key)
-    if e is None:
-        ledger.entries[c.key] = LedgerEntry(c.tick, c.tick)
-    else:
-        e.last_tick, e.proposals, e.status = c.tick, e.proposals + 1, "pending"
-    ledger.count("proposed")
-    ledger.count(f"reason_{c.reason}")
+@dataclass
+class TickCost:
+    scanned: int = 0
 
 
-def _cand(it: MemoryItem, reason: str, tick: int, cfg: GenConfig) -> Candidate:
-    return Candidate(it.key, it.kind, it.topic, reason, tick, tick + cfg.ttl, (it.key, *it.evidence))
-
-
-def step(gen: str, mem: Memory, ledger: Ledger, cfg: GenConfig, tick: int,
-         seed: int = 0) -> list[Candidate]:
-    """One deterministic idle tick. Returns at most ``cfg.k`` candidates."""
+def step(gen: str, mem: Memory, ledger: Ledger, cfg: GenConfig, tick: int, seed: int = 0,
+         index: DueIndex | None = None, cost: TickCost | None = None) -> list[Candidate]:
+    """One deterministic idle tick: expire, then propose at most ``cfg.k``."""
     if gen not in GENERATORS:
         raise ValueError(gen)
+    _int(tick, "tick", -INF)
     if tick <= ledger.tick:
         raise ValueError("ticks must increase")
     ledger.tick = tick
-    _expire(ledger, cfg, tick)
+    ledger.expire(tick)
+    cost = cost if cost is not None else TickCost()
     if gen == "none" or cfg.k == 0:
         return []
-    open_items = sorted((it for it in mem.items.values() if not it.resolved), key=lambda i: i.key)
+    room = min(cfg.k, cfg.max_pending - ledger.pending_count())
+    if room <= 0:
+        ledger.count("suppressed_backpressure")
+        return []
+
+    def admit(it: MemoryItem) -> bool:
+        why = ledger.blocked(it.id, cfg, tick)
+        if why is not None:
+            ledger.count(f"suppressed_{why}")
+        return why is None
+
     out: list[Candidate] = []
-    if gen == "periodic":                      # fixed review: walk the list, k per tick
-        n = len(open_items)
-        for j in range(min(cfg.k, n)):
-            it = open_items[(ledger.cursor + j) % n]
-            out.append(_cand(it, "periodic_review", tick, cfg))
-        ledger.cursor = (ledger.cursor + len(out)) % max(1, n)
-    elif gen == "random":                      # random retrieval, may repeat
-        rng = random.Random(f"{seed}:{tick}")
-        for it in rng.sample(open_items, min(cfg.k, len(open_items))):
-            out.append(_cand(it, "random_retrieval", tick, cfg))
-    elif gen == "priority":                    # static priority + cooldown, no eligibility
-        order = sorted(open_items, key=lambda i: (_PRIORITY[i.kind], i.created_at, i.key))
-        for it in order:
-            if len(out) == cfg.k:
-                break
-            if _blocked(ledger, cfg, it.key, tick) is None:
-                out.append(_cand(it, "priority_queue", tick, cfg))
-    else:                                      # gbc
-        pending = sum(e.status == "pending" for e in ledger.entries.values())
-        if pending >= cfg.max_pending:
-            ledger.count("suppressed_backpressure")
-            return []
-        scored = []
-        for it in open_items:
-            reason = _eligible(it, mem, tick)
+    if gen == "gbc_indexed":
+        if index is None:
+            raise ValueError("gbc_indexed needs a DueIndex")
+        for topic, ts in sorted(mem.evidence_log.items()):
+            if tick in ts:
+                index.on_evidence(topic, mem, tick)
+        due: dict[str, MemoryItem] = {}
+        while index.heap and index.heap[0][0] <= tick:
+            _, iid = heapq.heappop(index.heap)
+            cost.scanned += 1
+            if iid not in mem.resolved and mem.items[iid].created_at <= tick:
+                due[iid] = mem.items[iid]
+        ready = []
+        for it in sorted(due.values(), key=lambda i: i.id):
+            reason = eligibility(it, mem, tick)
             if reason is None:
+                t = due_tick(it, mem, tick + 1)
+                if t < INF:
+                    index.push(t, it.id)
                 continue
-            why = _blocked(ledger, cfg, it.key, tick)
+            why = ledger.blocked(it.id, cfg, tick)
             if why is not None:
                 ledger.count(f"suppressed_{why}")
-                continue
-            scored.append((_PRIORITY[it.kind], it.created_at, it.key, it, reason))
-        for *_, it, reason in sorted(scored, key=lambda x: x[:3])[:min(cfg.k, cfg.max_pending - pending)]:
-            out.append(_cand(it, reason, tick, cfg))
-    for c in out:
-        if gen in ("priority", "gbc") or c.key not in ledger.entries:
-            _record(ledger, c)
-        else:                                  # baselines may repeat; count it
-            e = ledger.entries[c.key]
-            if e.status.startswith("adjudicated"):
-                ledger.count("repeat_after_adjudication")
-            e.last_tick, e.proposals = c.tick, e.proposals + 1
-            if not e.status.startswith("adjudicated"):
-                e.status = "pending"
-            ledger.count("proposed")
+                if why == "cooldown":
+                    index.push(ledger.items[it.id].last_tick + cfg.cooldown, it.id)
+                elif why == "pending":
+                    index.push(tick + 1, it.id)
+                continue                      # suppressed, completed, capped: drop
+            ready.append((_PRIORITY[it.kind], it.created_at, it.id, it, reason))
+        ready.sort(key=lambda x: x[:3])
+        for _, _, _, it, reason in ready[:room]:
+            out.append(ledger.open_attempt(it, mem, reason, tick, cfg))
+            index.push(tick + 1, it.id)
+        for _, _, _, it, _ in ready[room:]:
+            index.push(tick + 1, it.id)
+        return out
+    items = sorted(mem.visible(tick), key=lambda i: i.id)
+    if gen == "periodic":
+        n, j = len(items), 0
+        while j < n and len(out) < room:
+            it = items[(ledger.cursor + j) % n]
+            cost.scanned += 1
+            j += 1
+            if admit(it):
+                out.append(ledger.open_attempt(it, mem, "periodic_review", tick, cfg))
+        ledger.cursor = (ledger.cursor + j) % max(1, n)
+        return out
+    if gen == "random":
+        order = items[:]
+        random.Random(f"{seed}:{tick}").shuffle(order)
+        for it in order:
+            if len(out) == room:
+                break
+            cost.scanned += 1
+            if admit(it):
+                out.append(ledger.open_attempt(it, mem, "random_retrieval", tick, cfg))
+        return out
+    if gen == "priority":
+        for it in sorted(items, key=lambda i: (_PRIORITY[i.kind], i.created_at, i.id)):
+            if len(out) == room:
+                break
+            cost.scanned += 1
+            if admit(it):
+                out.append(ledger.open_attempt(it, mem, "priority_queue", tick, cfg))
+        return out
+    cost.scanned += len(items)                    # gbc / eligible_random scan everything
+    ready = []
+    for it in items:
+        reason = eligibility(it, mem, tick)
+        if reason is not None and admit(it):
+            ready.append((_PRIORITY[it.kind], it.created_at, it.id, it, reason))
+    if gen == "eligible_random":
+        random.Random(f"{seed}:{tick}").shuffle(ready)
+    else:
+        ready.sort(key=lambda x: x[:3])
+    for _, _, _, it, reason in ready[:room]:
+        out.append(ledger.open_attempt(it, mem, reason, tick, cfg))
     return out
 
 
-# ---- independent adjudication and the synthetic fixture ----------------------
+# ---- synthetic histories and adjudication ---------------------------------------------
 
 @dataclass(frozen=True)
 class Truth:
-    """Hidden ground truth: from which tick revisiting an item is an actionable test."""
+    """Hidden: from which tick re-examining an item is an actionable test."""
 
     useful_from: dict[str, int | None]
 
 
-def adjudicate(c: Candidate, truth: Truth, done: set[str]) -> bool:
-    """Independent judge: actionable now, and not already completed."""
-    t = truth.useful_from.get(c.key)
-    return t is not None and c.tick >= t and c.key not in done
+def adjudicate(c: Candidate, truth: Truth) -> bool:
+    t = truth.useful_from.get(c.item_id)
+    return t is not None and c.tick >= t
 
 
-def make_history(seed: int, n_questions: int = 20, n_contra: int = 15, n_failed: int = 25,
-                 horizon: int = 100) -> tuple[Memory, Truth]:
-    """A synthetic memory snapshot. Evidence ticks are part of the recorded
-    history; nothing arrives from outside during a run."""
-    rng = random.Random(seed)
+def make_history(seed: int, kind: str = "replay", horizon: int = 100) -> tuple[Memory, Truth]:
+    if kind not in HISTORIES:
+        raise ValueError(kind)
+    rng = random.Random(f"{kind}:{seed}")
+    large = kind == "large"
+    nq, nc, nf = (200, 150, 250) if large else (20, 15, 25)
     mem, truth = Memory(), {}
-    topics = [f"topic{i:02d}" for i in range(12)]
+    topics = [f"topic{i:03d}" for i in range(60 if large else 12)]
     for t in topics:
-        mem.evidence_log[t] = sorted(rng.sample(range(-50, horizon), rng.randrange(0, 6)))
-    for i in range(n_questions):
+        hi = 1 if kind == "frozen" else horizon
+        mem.evidence_log[t] = sorted(rng.sample(range(-50, hi), rng.randrange(0, 6)))
+    p_hit = 0.25 if large else 1.0          # sparse opportunities in the large history
+    mislead = 0.3 if large else 0.0         # visible condition met but nothing to find
+    for i in range(nq):
         tp = rng.choice(topics)
-        it = MemoryItem("question", tp, f"why does {tp} behave like pattern {i}", rng.randrange(-40, 0),
-                        (f"ev:q{i}",), stale_after=rng.choice([20, 40]))
+        it = MemoryItem(f"q{i:04d}", "question", tp, f"Why does {tp} show pattern {i}?",
+                        rng.randrange(-40, 0), (f"ev:q{i}",), stale_after=rng.choice([20, 40]))
         mem.add(it)
-        # a stale question is worth reopening 50% of the time; a fresh one 10%
         last = max([it.created_at] + [x for x in mem.evidence_log[tp] if x <= 0])
         stale_from = last + it.stale_after
-        if rng.random() < (0.5 if stale_from < horizon else 0.1):
-            truth[it.key] = max(0, stale_from) if stale_from < horizon else rng.randrange(horizon)
+        if rng.random() < 0.5 * p_hit and rng.random() >= mislead:
+            truth[it.id] = max(0, stale_from) if stale_from < horizon else rng.randrange(horizon)
         else:
-            truth[it.key] = None
-    for i in range(n_contra):
+            truth[it.id] = rng.randrange(horizon) if rng.random() < 0.05 else None
+    for i in range(nc):
         tp = rng.choice(topics)
-        it = MemoryItem("contradiction", tp, f"claim {i} on {tp} conflicts", rng.randrange(-40, 0),
-                        (f"ev:c{i}a", f"ev:c{i}b"))
+        it = MemoryItem(f"c{i:04d}", "contradiction", tp, f"Claim {i} on {tp}: A > B vs A < B",
+                        rng.randrange(-40, 0), (f"ev:c{i}a", f"ev:c{i}b"))
         mem.add(it)
-        truth[it.key] = 0 if rng.random() < 0.6 else None
-    for i in range(n_failed):
+        truth[it.id] = 0 if rng.random() < 0.6 * p_hit and rng.random() >= mislead else None
+    for i in range(nf):
         tp = rng.choice(topics)
-        it = MemoryItem("failed_hypothesis", tp, f"hypothesis {i} about {tp} failed",
+        it = MemoryItem(f"f{i:04d}", "failed_hypothesis", tp, f"Hypothesis {i} about {tp} failed",
                         rng.randrange(-40, 0), (f"ev:f{i}",), after_tick=rng.randrange(0, 60),
                         needs_new_evidence=rng.random() < 0.5)
         mem.add(it)
-        if it.needs_new_evidence:
+        if rng.random() >= p_hit or rng.random() < mislead:
+            truth[it.id] = rng.randrange(horizon) if rng.random() < 0.05 else None
+        elif it.needs_new_evidence:
             ev = [x for x in mem.evidence_log[tp] if x > it.created_at]
             first = max(it.after_tick, ev[0]) if ev else None
-            truth[it.key] = first if first is not None and first < horizon and rng.random() < 0.7 \
-                else (rng.randrange(horizon) if rng.random() < 0.1 else None)
+            truth[it.id] = first if first is not None and first < horizon and rng.random() < 0.7 \
+                else None
         else:
-            truth[it.key] = it.after_tick if rng.random() < 0.5 else None
+            truth[it.id] = it.after_tick if rng.random() < 0.5 else None
     return mem, Truth(truth)
 
 
+# ---- durable run ------------------------------------------------------------------
+
 @dataclass
 class RunStats:
-    generator: str
     proposed: int = 0
-    useful: int = 0
-    repeats: int = 0
+    completed: int = 0
+    not_useful: int = 0
+    late: int = 0
+    superseded: int = 0
+    scanned: int = 0
     opportunities: int = 0
-
-    @property
-    def precision(self) -> float:
-        return self.useful / self.proposed if self.proposed else 0.0
-
-    @property
-    def coverage(self) -> float:
-        return self.useful / self.opportunities if self.opportunities else 0.0
+    outstanding_at_end: int = 0
 
 
-ADJUDICATION_DELAY = 3
+@dataclass
+class RunState:
+    agent_id: str
+    gen: str
+    seed: int
+    history: str
+    ticks: int
+    drain: int
+    config: GenConfig
+    memory: Memory
+    ledger: Ledger
+    queue: list[list] = field(default_factory=list)      # [due_tick, candidate dict]
+    stats: RunStats = field(default_factory=RunStats)
+    next_tick: int = 0
+    version: int = RUN_VERSION
+
+    def to_dict(self) -> dict:
+        return {"version": self.version, "agent_id": self.agent_id, "gen": self.gen,
+                "seed": self.seed, "history": self.history, "ticks": self.ticks,
+                "drain": self.drain, "config": asdict(self.config),
+                "config_hash": self.config.hash(), "memory": self.memory.to_dict(),
+                "ledger": self.ledger.to_dict(), "queue": self.queue,
+                "stats": asdict(self.stats), "next_tick": self.next_tick}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "RunState":
+        need = {"version", "agent_id", "gen", "seed", "history", "ticks", "drain", "config",
+                "config_hash", "memory", "ledger", "queue", "stats", "next_tick"}
+        if not isinstance(d, dict) or d.get("version") != RUN_VERSION or set(d) != need:
+            raise ValueError("unsupported or malformed run state")
+        cfg = GenConfig(**d["config"])
+        if cfg.hash() != d["config_hash"]:
+            raise ValueError("config hash mismatch")
+        if d["gen"] not in GENERATORS or d["history"] not in HISTORIES:
+            raise ValueError("unknown generator or history")
+        if not isinstance(d["queue"], list) or not all(
+                isinstance(q, list) and len(q) == 2 and type(q[0]) is int and isinstance(q[1], dict)
+                for q in d["queue"]):
+            raise ValueError("invalid queue")
+        return cls(d["agent_id"], d["gen"], d["seed"], d["history"], d["ticks"], d["drain"], cfg,
+                   Memory.from_dict(d["memory"]), Ledger.from_dict(d["ledger"]),
+                   [list(q) for q in d["queue"]], RunStats(**d["stats"]), d["next_tick"])
 
 
-def run_generator(gen: str, seed: int, ticks: int = 100, cfg: GenConfig = GenConfig(),
-                  ledger_path: str | None = None, restart_every: int = 0) -> tuple[RunStats, Ledger]:
-    """Run one generator on one synthetic history.
+class RunStore:
+    """Single writer; whole run state committed atomically once per tick."""
 
-    Each candidate is judged ``ADJUDICATION_DELAY`` ticks after it is
-    proposed (it stays pending meanwhile). A useful candidate completes the
-    test: the item is resolved in memory, the same feedback for every
-    generator. A not-useful one is marked expired, so it may be proposed
-    again after the cooldown. The generator never sees why.
-    """
-    mem, truth = make_history(seed, horizon=ticks)
-    ledger, done = Ledger(), set()
-    stats = RunStats(gen, opportunities=sum(t is not None and t < ticks for t in truth.useful_from.values()))
-    proposed_keys: set[str] = set()
-    queue: list[tuple[int, Candidate]] = []
-    for tick in range(ticks):
-        if restart_every and ledger_path and tick and tick % restart_every == 0:
-            ledger.save(ledger_path)
-            ledger = Ledger.load(ledger_path)
-        for c in [c for t, c in queue if t == tick]:
-            e = ledger.entries[c.key]
-            if adjudicate(c, truth, done):
-                stats.useful += 1
-                done.add(c.key)
-                mem.resolve(c.key)
-                e.status = "adjudicated_useful"
-            elif not e.status.startswith("adjudicated"):
-                e.status = "expired"
-        queue = [(t, c) for t, c in queue if t != tick]
-        for c in step(gen, mem, ledger, cfg, tick, seed):
-            stats.proposed += 1
-            if c.key in proposed_keys:
-                stats.repeats += 1
-            proposed_keys.add(c.key)
-            queue.append((tick + ADJUDICATION_DELAY, c))
-    return stats, ledger
+    def __init__(self, path: str) -> None:
+        self.path = os.path.abspath(path)
+        self._fd: int | None = None
+
+    def __enter__(self) -> "RunStore":
+        fd = os.open(self.path + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            raise RuntimeError("another writer holds the run lock") from None
+        self._fd = fd
+        d, base = os.path.split(self.path)
+        for name in os.listdir(d):
+            if name.startswith(f".{base}.tmp."):
+                os.unlink(os.path.join(d, name))
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._fd is not None:
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+            os.close(self._fd)
+            self._fd = None
+
+    def load(self) -> RunState | None:
+        if not os.path.exists(self.path):
+            return None
+        with open(self.path, encoding="utf-8") as f:
+            return RunState.from_dict(json.load(f))
+
+    def commit(self, st: RunState, crash: str = "") -> None:
+        if self._fd is None:
+            raise RuntimeError("commit outside the writer lock")
+        d = os.path.dirname(self.path)
+        fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(self.path)}.tmp.", dir=d)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(st.to_dict(), f, sort_keys=True)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            if crash == "before_replace":
+                os.kill(os.getpid(), 9)
+            os.replace(tmp, self.path)
+            dfd = os.open(d, os.O_RDONLY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+            if crash == "after_replace":
+                os.kill(os.getpid(), 9)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
 
 
-def run(seeds=range(1000, 1020), ticks: int = 100, ks=(2, 1)) -> dict:
-    """Both budgets were declared before either was run on these seeds."""
+def new_run(gen: str, seed: int, history: str = "replay", ticks: int = 100,
+            cfg: GenConfig = GenConfig(), agent_id: str = "agent") -> RunState:
+    mem, truth = make_history(seed, history, ticks)
+    st = RunState(agent_id, gen, seed, history, ticks, cfg.ttl + ADJUDICATION_DELAY, cfg, mem, Ledger())
+    st.stats.opportunities = sum(1 for t in truth.useful_from.values() if t is not None and t < ticks)
+    return st
+
+
+def advance(st: RunState, index: DueIndex | None = None, truth: Truth | None = None) -> None:
+    """One tick: deliver due results, then propose (only inside the proposal
+    window; the drain window afterwards only delivers). Truth is derived from
+    (seed, history) by the adjudicator, never stored in the run state."""
+    if truth is None:
+        _, truth = make_history(st.seed, st.history, st.ticks)
+    tick = st.next_tick
+    due = [q for q in st.queue if q[0] == tick]
+    st.queue = [q for q in st.queue if q[0] != tick]
+    for _, cd in sorted(due, key=lambda q: q[1]["attempt_id"]):
+        c = Candidate(**{**cd, "provenance": tuple(cd["provenance"])})
+        res = st.ledger.record_result(c.attempt_id, adjudicate(c, truth), tick, st.memory,
+                                      ref=f"adj:{c.attempt_id}")
+        if res in ("completed", "not_useful", "late", "superseded"):
+            setattr(st.stats, res, getattr(st.stats, res) + 1)
+    gen = st.gen if tick < st.ticks else "none"
+    cost = TickCost()
+    for c in step(gen, st.memory, st.ledger, st.config, tick, st.seed, index, cost):
+        st.stats.proposed += 1
+        st.queue.append([tick + ADJUDICATION_DELAY, {**asdict(c), "provenance": list(c.provenance)}])
+    st.stats.scanned += cost.scanned
+    st.next_tick = tick + 1
+    if st.next_tick == st.ticks + st.drain:
+        st.stats.outstanding_at_end = len(st.queue) + st.ledger.pending_count()
+
+
+def run_durable(path: str, gen: str, seed: int, history: str = "replay", ticks: int = 100,
+                cfg: GenConfig = GenConfig(), crash_at: int = -1, crash_mode: str = "") -> RunState:
+    with RunStore(path) as store:
+        st = store.load()
+        if st is None:
+            st = new_run(gen, seed, history, ticks, cfg)
+        elif (st.gen, st.seed, st.history, st.ticks, st.config.hash()) != \
+                (gen, seed, history, ticks, cfg.hash()):
+            raise ValueError("state belongs to a different run")
+        index = None
+        if gen == "gbc_indexed":
+            index = DueIndex()
+            index.rebuild(st.memory, st.next_tick)
+        _, truth = make_history(seed, history, ticks)
+        while st.next_tick < st.ticks + st.drain:
+            t = st.next_tick
+            advance(st, index, truth)
+            store.commit(st, crash_mode if t == crash_at else "")
+        return st
+
+
+def run_memory(gen: str, seed: int, history: str = "replay", ticks: int = 100,
+               cfg: GenConfig = GenConfig()) -> RunState:
+    st = new_run(gen, seed, history, ticks, cfg)
+    index = None
+    if gen == "gbc_indexed":
+        index = DueIndex()
+        index.rebuild(st.memory, 0)
+    _, truth = make_history(seed, history, ticks)
+    while st.next_tick < st.ticks + st.drain:
+        advance(st, index, truth)
+    return st
+
+
+# ---- experiment -------------------------------------------------------------------
+
+def _ci(xs: list[float]) -> list[float]:
+    rng = random.Random(0)
+    ms = sorted(statistics.fmean(rng.choices(xs, k=len(xs))) for _ in range(2000))
+    return [round(statistics.fmean(xs), 3), round(ms[50], 3), round(ms[1949], 3)]
+
+
+CONDITIONS = (("replay", 2), ("replay", 1), ("frozen", 2), ("large", 2))
+
+
+def run(seeds=range(1000, 1020), ticks: int = 100) -> dict:
+    """All conditions and parameters were fixed before the first run on these seeds."""
     seeds = list(seeds)
     out: dict = {"seeds": [seeds[0], seeds[-1]], "ticks": ticks,
                  "adjudication_delay": ADJUDICATION_DELAY, "conditions": {}}
-
-    def ci(xs: list[float]) -> list[float]:
-        rng = random.Random(0)
-        ms = sorted(statistics.fmean(rng.choices(xs, k=len(xs))) for _ in range(2000))
-        return [round(statistics.fmean(xs), 3), round(ms[50], 3), round(ms[1949], 3)]
-
-    for k in ks:
+    for history, k in CONDITIONS:
         cfg = GenConfig(k=k)
-        per = {g: [run_generator(g, s, ticks, cfg)[0] for s in seeds] for g in GENERATORS}
-        cond: dict = {"config": asdict(cfg), "generators": {}}
+        per: dict[str, list[RunState]] = {}
+        secs: dict[str, float] = {}
+        for g in GENERATORS:
+            t0 = time.process_time()
+            per[g] = [run_memory(g, s, history, ticks, cfg) for s in seeds]
+            secs[g] = time.process_time() - t0
+        cond: dict = {"history": history, "config": asdict(cfg), "generators": {}}
         for g, rs in per.items():
+            st = [r.stats for r in rs]
             cond["generators"][g] = {
-                "proposed": round(statistics.fmean(r.proposed for r in rs), 1),
-                "useful": round(statistics.fmean(r.useful for r in rs), 2),
-                "precision": round(statistics.fmean(r.precision for r in rs), 3),
-                "coverage": round(statistics.fmean(r.coverage for r in rs), 3),
-                "repeats": round(statistics.fmean(r.repeats for r in rs), 1)}
-        for g in ("periodic", "random", "priority"):
-            cond[f"gbc_minus_{g}_useful"] = ci([a.useful - b.useful for a, b in zip(per["gbc"], per[g])])
-            cond[f"gbc_minus_{g}_precision"] = ci([a.precision - b.precision
-                                                   for a, b in zip(per["gbc"], per[g])])
-        out["conditions"][f"k={k}"] = cond
+                "proposed": round(statistics.fmean(x.proposed for x in st), 1),
+                "completed": round(statistics.fmean(x.completed for x in st), 2),
+                "precision": round(statistics.fmean(x.completed / x.proposed if x.proposed else 0
+                                                    for x in st), 3),
+                "coverage": round(statistics.fmean(x.completed / x.opportunities
+                                                   if x.opportunities else 0 for x in st), 3),
+                "scanned_per_tick": round(statistics.fmean(x.scanned for x in st) / ticks, 1),
+                "cpu_ms_per_run": round(1000 * secs[g] / len(seeds), 1),
+                "outstanding_at_end": max(x.outstanding_at_end for x in st)}
+        for g in ("periodic", "random", "priority", "eligible_random"):
+            cond[f"gbc_minus_{g}_completed"] = _ci([a.stats.completed - b.stats.completed
+                                                    for a, b in zip(per["gbc"], per[g])])
+        cond["indexed_equals_gbc"] = all(
+            a.ledger.to_dict()["attempts"] == b.ledger.to_dict()["attempts"]
+            for a, b in zip(per["gbc"], per["gbc_indexed"]))
+        out["conditions"][f"{history}_k{k}"] = cond
     return out
+
+
+def _main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description="durable offline GBC run (testing and inspection)")
+    ap.add_argument("state")
+    ap.add_argument("--gen", default="gbc", choices=GENERATORS)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--history", default="replay", choices=HISTORIES)
+    ap.add_argument("--ticks", type=int, default=40)
+    ap.add_argument("--crash-at", type=int, default=-1, help="testing only")
+    ap.add_argument("--crash-mode", default="", choices=["", "before_replace", "after_replace"])
+    a = ap.parse_args()
+    st = run_durable(a.state, a.gen, a.seed, a.history, a.ticks, GenConfig(), a.crash_at, a.crash_mode)
+    print(json.dumps(asdict(st.stats), sort_keys=True))
+
+
+if __name__ == "__main__":
+    _main()

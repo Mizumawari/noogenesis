@@ -279,11 +279,12 @@ def main(argv: list[str] | None = None) -> int:
         from . import gbc
         res["gbc"] = gbc.run(range(1000, 1000 + a.seeds))
         for name, cond in res["gbc"]["conditions"].items():
-            print(_table(f"offline GBC, {name} proposals per idle tick", cond["generators"],
-                         ["proposed", "useful", "precision", "coverage", "repeats"]))
-            for g in ("periodic", "random", "priority"):
-                print(f"gbc - {g}: useful {cond[f'gbc_minus_{g}_useful']}, "
-                      f"precision {cond[f'gbc_minus_{g}_precision']}")
+            print(_table(f"offline GBC scheduling, {name}", cond["generators"],
+                         ["proposed", "completed", "precision", "coverage", "scanned_per_tick",
+                          "cpu_ms_per_run", "outstanding_at_end"]))
+            for g in ("periodic", "random", "priority", "eligible_random"):
+                print(f"gbc - {g}: completed {cond[f'gbc_minus_{g}_completed']}")
+            print(f"gbc_indexed selects the same attempts as gbc: {cond['indexed_equals_gbc']}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)

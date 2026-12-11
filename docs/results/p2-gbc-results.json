@@ -7,157 +7,389 @@
     "ticks": 100,
     "adjudication_delay": 3,
     "conditions": {
-      "k=2": {
+      "replay_k2": {
+        "history": "replay",
         "config": {
           "k": 2,
           "cooldown": 10,
           "ttl": 5,
           "max_pending": 6,
-          "max_proposals_per_key": 3
+          "max_attempts_per_item": 3
         },
         "generators": {
           "none": {
             "proposed": 0.0,
-            "useful": 0.0,
+            "completed": 0.0,
             "precision": 0.0,
             "coverage": 0.0,
-            "repeats": 0.0
+            "scanned_per_tick": 0.0,
+            "cpu_ms_per_run": 1.5,
+            "outstanding_at_end": 0
           },
           "periodic": {
-            "proposed": 200.0,
-            "useful": 32.05,
-            "precision": 0.16,
-            "coverage": 0.997,
-            "repeats": 140.0
+            "proposed": 132.4,
+            "completed": 31.55,
+            "precision": 0.24,
+            "coverage": 0.929,
+            "scanned_per_tick": 11.7,
+            "cpu_ms_per_run": 5.8,
+            "outstanding_at_end": 0
           },
           "random": {
-            "proposed": 200.0,
-            "useful": 30.8,
-            "precision": 0.154,
-            "coverage": 0.954,
-            "repeats": 140.5
+            "proposed": 134.1,
+            "completed": 30.9,
+            "precision": 0.232,
+            "coverage": 0.911,
+            "scanned_per_tick": 13.0,
+            "cpu_ms_per_run": 8.2,
+            "outstanding_at_end": 0
           },
           "priority": {
-            "proposed": 132.0,
-            "useful": 27.0,
-            "precision": 0.207,
-            "coverage": 0.839,
-            "repeats": 72.0
+            "proposed": 129.4,
+            "completed": 28.8,
+            "precision": 0.224,
+            "coverage": 0.848,
+            "scanned_per_tick": 23.7,
+            "cpu_ms_per_run": 7.7,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 104.9,
+            "completed": 33.1,
+            "precision": 0.319,
+            "coverage": 0.975,
+            "scanned_per_tick": 35.7,
+            "cpu_ms_per_run": 8.1,
+            "outstanding_at_end": 0
           },
           "gbc": {
-            "proposed": 107.3,
-            "useful": 31.55,
-            "precision": 0.303,
-            "coverage": 0.981,
-            "repeats": 50.1
+            "proposed": 104.7,
+            "completed": 33.15,
+            "precision": 0.32,
+            "coverage": 0.976,
+            "scanned_per_tick": 35.8,
+            "cpu_ms_per_run": 6.5,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 104.7,
+            "completed": 33.15,
+            "precision": 0.32,
+            "coverage": 0.976,
+            "scanned_per_tick": 6.6,
+            "cpu_ms_per_run": 4.8,
+            "outstanding_at_end": 0
           }
         },
-        "gbc_minus_periodic_useful": [
-          -0.5,
-          -1.0,
-          -0.15
-        ],
-        "gbc_minus_periodic_precision": [
-          0.143,
-          0.118,
-          0.171
-        ],
-        "gbc_minus_random_useful": [
+        "gbc_minus_periodic_completed": [
+          1.6,
           0.75,
+          2.4
+        ],
+        "gbc_minus_random_completed": [
+          2.25,
+          1.2,
+          3.2
+        ],
+        "gbc_minus_priority_completed": [
+          4.35,
+          3.35,
+          5.35
+        ],
+        "gbc_minus_eligible_random_completed": [
+          0.05,
           0.0,
-          1.45
+          0.15
         ],
-        "gbc_minus_random_precision": [
-          0.149,
-          0.126,
-          0.176
-        ],
-        "gbc_minus_priority_useful": [
-          4.55,
-          3.7,
-          5.4
-        ],
-        "gbc_minus_priority_precision": [
-          0.096,
-          0.077,
-          0.117
-        ]
+        "indexed_equals_gbc": true
       },
-      "k=1": {
+      "replay_k1": {
+        "history": "replay",
         "config": {
           "k": 1,
           "cooldown": 10,
           "ttl": 5,
           "max_pending": 6,
-          "max_proposals_per_key": 3
+          "max_attempts_per_item": 3
         },
         "generators": {
           "none": {
             "proposed": 0.0,
-            "useful": 0.0,
+            "completed": 0.0,
             "precision": 0.0,
             "coverage": 0.0,
-            "repeats": 0.0
+            "scanned_per_tick": 0.0,
+            "cpu_ms_per_run": 1.1,
+            "outstanding_at_end": 0
           },
           "periodic": {
             "proposed": 100.0,
-            "useful": 30.3,
-            "precision": 0.303,
-            "coverage": 0.938,
-            "repeats": 41.5
+            "completed": 32.25,
+            "precision": 0.323,
+            "coverage": 0.948,
+            "scanned_per_tick": 1.0,
+            "cpu_ms_per_run": 3.7,
+            "outstanding_at_end": 0
           },
           "random": {
             "proposed": 100.0,
-            "useful": 25.35,
-            "precision": 0.254,
-            "coverage": 0.78,
-            "repeats": 46.7
+            "completed": 31.2,
+            "precision": 0.312,
+            "coverage": 0.917,
+            "scanned_per_tick": 1.3,
+            "cpu_ms_per_run": 5.4,
+            "outstanding_at_end": 0
           },
           "priority": {
-            "proposed": 99.9,
-            "useful": 25.9,
-            "precision": 0.259,
-            "coverage": 0.799,
-            "repeats": 47.7
+            "proposed": 100.0,
+            "completed": 29.6,
+            "precision": 0.296,
+            "coverage": 0.866,
+            "scanned_per_tick": 12.7,
+            "cpu_ms_per_run": 6.4,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 96.5,
+            "completed": 32.5,
+            "precision": 0.339,
+            "coverage": 0.956,
+            "scanned_per_tick": 40.7,
+            "cpu_ms_per_run": 10.4,
+            "outstanding_at_end": 0
           },
           "gbc": {
-            "proposed": 94.7,
-            "useful": 29.45,
-            "precision": 0.315,
-            "coverage": 0.909,
-            "repeats": 41.2
+            "proposed": 94.2,
+            "completed": 32.35,
+            "precision": 0.346,
+            "coverage": 0.952,
+            "scanned_per_tick": 42.3,
+            "cpu_ms_per_run": 8.8,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 94.2,
+            "completed": 32.35,
+            "precision": 0.346,
+            "coverage": 0.952,
+            "scanned_per_tick": 15.6,
+            "cpu_ms_per_run": 7.7,
+            "outstanding_at_end": 0
           }
         },
-        "gbc_minus_periodic_useful": [
-          -0.85,
-          -1.65,
-          0.05
+        "gbc_minus_periodic_completed": [
+          0.1,
+          -0.8,
+          1.05
         ],
-        "gbc_minus_periodic_precision": [
-          0.012,
-          -0.001,
-          0.027
+        "gbc_minus_random_completed": [
+          1.15,
+          0.5,
+          1.75
         ],
-        "gbc_minus_random_useful": [
-          4.1,
-          2.95,
-          5.3
+        "gbc_minus_priority_completed": [
+          2.75,
+          1.5,
+          4.0
         ],
-        "gbc_minus_random_precision": [
-          0.062,
-          0.046,
-          0.079
+        "gbc_minus_eligible_random_completed": [
+          -0.15,
+          -0.5,
+          0.2
         ],
-        "gbc_minus_priority_useful": [
-          3.55,
-          2.5,
-          4.8
+        "indexed_equals_gbc": true
+      },
+      "frozen_k2": {
+        "history": "frozen",
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "completed": 0.0,
+            "precision": 0.0,
+            "coverage": 0.0,
+            "scanned_per_tick": 0.0,
+            "cpu_ms_per_run": 1.5,
+            "outstanding_at_end": 0
+          },
+          "periodic": {
+            "proposed": 133.6,
+            "completed": 30.15,
+            "precision": 0.228,
+            "coverage": 0.954,
+            "scanned_per_tick": 12.0,
+            "cpu_ms_per_run": 7.8,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 135.3,
+            "completed": 29.7,
+            "precision": 0.222,
+            "coverage": 0.937,
+            "scanned_per_tick": 13.1,
+            "cpu_ms_per_run": 10.8,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 131.2,
+            "completed": 27.4,
+            "precision": 0.212,
+            "coverage": 0.866,
+            "scanned_per_tick": 24.3,
+            "cpu_ms_per_run": 9.7,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 101.4,
+            "completed": 31.3,
+            "precision": 0.314,
+            "coverage": 0.989,
+            "scanned_per_tick": 35.9,
+            "cpu_ms_per_run": 10.2,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 101.2,
+            "completed": 31.35,
+            "precision": 0.315,
+            "coverage": 0.99,
+            "scanned_per_tick": 35.9,
+            "cpu_ms_per_run": 9.4,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 101.2,
+            "completed": 31.35,
+            "precision": 0.315,
+            "coverage": 0.99,
+            "scanned_per_tick": 5.8,
+            "cpu_ms_per_run": 7.3,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_completed": [
+          1.2,
+          0.7,
+          1.75
         ],
-        "gbc_minus_priority_precision": [
-          0.056,
-          0.04,
-          0.075
-        ]
+        "gbc_minus_random_completed": [
+          1.65,
+          1.1,
+          2.25
+        ],
+        "gbc_minus_priority_completed": [
+          3.95,
+          3.3,
+          4.7
+        ],
+        "gbc_minus_eligible_random_completed": [
+          0.05,
+          0.0,
+          0.15
+        ],
+        "indexed_equals_gbc": true
+      },
+      "large_k2": {
+        "history": "large",
+        "config": {
+          "k": 2,
+          "cooldown": 10,
+          "ttl": 5,
+          "max_pending": 6,
+          "max_attempts_per_item": 3
+        },
+        "generators": {
+          "none": {
+            "proposed": 0.0,
+            "completed": 0.0,
+            "precision": 0.0,
+            "coverage": 0.0,
+            "scanned_per_tick": 0.0,
+            "cpu_ms_per_run": 15.2,
+            "outstanding_at_end": 0
+          },
+          "periodic": {
+            "proposed": 200.0,
+            "completed": 22.4,
+            "precision": 0.112,
+            "coverage": 0.293,
+            "scanned_per_tick": 2.0,
+            "cpu_ms_per_run": 23.8,
+            "outstanding_at_end": 0
+          },
+          "random": {
+            "proposed": 200.0,
+            "completed": 16.5,
+            "precision": 0.083,
+            "coverage": 0.219,
+            "scanned_per_tick": 2.1,
+            "cpu_ms_per_run": 40.7,
+            "outstanding_at_end": 0
+          },
+          "priority": {
+            "proposed": 200.0,
+            "completed": 9.6,
+            "precision": 0.048,
+            "coverage": 0.125,
+            "scanned_per_tick": 34.7,
+            "cpu_ms_per_run": 38.6,
+            "outstanding_at_end": 0
+          },
+          "eligible_random": {
+            "proposed": 200.0,
+            "completed": 19.35,
+            "precision": 0.097,
+            "coverage": 0.255,
+            "scanned_per_tick": 590.3,
+            "cpu_ms_per_run": 47.8,
+            "outstanding_at_end": 0
+          },
+          "gbc": {
+            "proposed": 200.0,
+            "completed": 9.6,
+            "precision": 0.048,
+            "coverage": 0.125,
+            "scanned_per_tick": 595.1,
+            "cpu_ms_per_run": 44.7,
+            "outstanding_at_end": 0
+          },
+          "gbc_indexed": {
+            "proposed": 200.0,
+            "completed": 9.6,
+            "precision": 0.048,
+            "coverage": 0.125,
+            "scanned_per_tick": 384.3,
+            "cpu_ms_per_run": 70.7,
+            "outstanding_at_end": 0
+          }
+        },
+        "gbc_minus_periodic_completed": [
+          -12.8,
+          -14.05,
+          -11.45
+        ],
+        "gbc_minus_random_completed": [
+          -6.9,
+          -9.25,
+          -4.75
+        ],
+        "gbc_minus_priority_completed": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gbc_minus_eligible_random_completed": [
+          -9.75,
+          -12.15,
+          -7.35
+        ],
+        "indexed_equals_gbc": true
       }
     }
   }
