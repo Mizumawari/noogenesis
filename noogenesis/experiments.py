@@ -288,13 +288,16 @@ def main(argv: list[str] | None = None) -> int:
         print("peak KiB, one large run:", res["gbc"]["peak_kib_large_one_run"])
     if a.which in ("p3", "all"):
         from . import hypotheses
-        res["p3"] = hypotheses.run(range(2000, 2000 + a.seeds))
+        res["p3"] = hypotheses.run(range(3000, 3000 + a.seeds))
         for name, cond in res["p3"]["conditions"].items():
-            print(_table(f"P3 recombination, {name} (opportunities {cond['opportunities']})",
-                         cond["generators"], ["proposed", "useful", "false", "not_new",
-                                              "precision", "brier", "examined"]))
-            print("bounded - pairwise useful:", cond["bounded_minus_pairwise_useful"],
-                  "false:", cond["bounded_minus_pairwise_false"])
+            print(_table(f"P3 recombination, {name} (template-reachable true "
+                         f"{cond['template_reachable_true']}, union over methods "
+                         f"{cond['union_new_true_all_methods']})", cond["generators"],
+                         ["proposed", "new_true", "new_false", "not_new", "precision",
+                          "rank_auc", "work"]))
+            for key in ("bounded_minus_two_hop_new_true", "bounded_minus_pairwise_filtered_new_true",
+                        "bounded_minus_pairwise_filtered_new_false"):
+                print(f"{key}: {cond[key]}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)
