@@ -15,7 +15,8 @@ from .synthetic import Incident
 def preprocess(raw: list[Event], heartbeat_interval: float, dedup_window: float,
                tick: float = 15.0, gap_tolerance: float = 3.0, *,
                end: float | None = None, start: float = 0.0,
-               expected: Iterable[tuple[str, str]] = (),
+               expected: Iterable[tuple] = (),
+               max_ticks: int = 10_000_000,
                safety_types: frozenset[str] = frozenset({"safety_violation"}),
                stats: dict | None = None) -> list[Event]:
     """Deterministic event pipeline; no model calls.
@@ -31,8 +32,17 @@ def preprocess(raw: list[Event], heartbeat_interval: float, dedup_window: float,
       tagged ``stale``, and counted as ``safety_stale``. They bypass generic
       deduplication; only an exact retransmission (same source and id) is
       suppressed, so different producers reusing an id are both delivered.
-    - Heartbeats go to the missing-data detector; ``expected`` streams are
-      registered at ``start``.
+    - A safety event with the same (source, id) but a different payload is
+      not treated as a retransmission: it is delivered tagged ``conflict``
+      and counted (``safety_conflicts``).
+    - Heartbeats go to the missing-data detector; ``expected`` streams
+      ``(source, entity[, sensitivity])`` are registered at ``start``.
+    - The replay must advance: ``tick`` too small for the clock values, or
+      more than ``max_ticks`` ticks, is rejected.
+
+    Scope: offline replay of a finite list. Per-key maps are pruned by time
+    window, which is not a hard memory bound; a long-lived streaming
+    adapter needs bounded state (see the Go kit and docs/RESTART.md).
     """
     for name, v in (("tick", tick), ("start", start), ("heartbeat_interval", heartbeat_interval),
                     ("dedup_window", dedup_window)):
@@ -40,11 +50,21 @@ def preprocess(raw: list[Event], heartbeat_interval: float, dedup_window: float,
             raise ValueError(f"{name} must be a finite number")
     if tick <= 0:
         raise ValueError("tick must be positive")
-    if end is not None and (not math.isfinite(end) or end < start):
+    if not isinstance(gap_tolerance, (int, float)) or not math.isfinite(gap_tolerance) \
+            or gap_tolerance <= 1:
+        raise ValueError("gap_tolerance must be a finite number > 1")
+    if end is not None and (isinstance(end, bool) or not math.isfinite(end) or end < start):
         raise ValueError("end must be finite and >= start")
+    if start + tick == start:
+        raise ValueError("tick is too small to advance the clock at this start time")
+    last_in = max((e.arrival for e in raw), default=start)
+    span = (end if end is not None else max(last_in, start) + tick) - start
+    if span / tick > max_ticks:
+        raise ValueError(f"replay would need more than {max_ticks} ticks; "
+                         "raise tick, shorten the interval, or raise max_ticks")
     st = stats if stats is not None else {}
     st.update(reordered=0, stale_dropped=0, deduplicated=0, safety_repeats=0,
-              safety_stale=0, before_start=0, after_end=0)
+              safety_stale=0, safety_conflicts=0, before_start=0, after_end=0)
     for prev, cur in zip(raw, raw[1:]):
         if cur.arrival < prev.arrival:
             st["reordered"] += 1
@@ -59,7 +79,7 @@ def preprocess(raw: list[Event], heartbeat_interval: float, dedup_window: float,
             inside.append(e)
     dedup = Deduplicator(dedup_window)
     mdd = MissingDataDetector(heartbeat_interval, gap_tolerance, expected, start)
-    seen_safety: set[tuple[str, str]] = set()
+    seen_safety: dict[tuple[str, str], tuple] = {}
     out: list[Event] = []
     next_tick = start + tick
     for e in inside:
@@ -67,10 +87,16 @@ def preprocess(raw: list[Event], heartbeat_interval: float, dedup_window: float,
             out.extend(mdd.tick(next_tick))
             next_tick += tick
         if e.type in safety_types:
-            if (e.source, e.id) in seen_safety:
-                st["safety_repeats"] += 1
+            fp = (e.type, e.entity, e.observed_at, e.magnitude, e.confidence,
+                  e.evidence_ref, e.sensitivity, e.tags)
+            prev = seen_safety.get((e.source, e.id))
+            if prev == fp:
+                st["safety_repeats"] += 1          # exact retransmission
                 continue
-            seen_safety.add((e.source, e.id))
+            if prev is not None:                   # same id, different payload
+                st["safety_conflicts"] += 1
+                e = replace(e, tags=tuple(e.tags) + ("conflict",))
+            seen_safety[(e.source, e.id)] = fp
             if e.expired(e.arrival):
                 st["safety_stale"] += 1
                 e = replace(e, tags=tuple(e.tags) + ("stale",))

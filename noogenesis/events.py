@@ -167,7 +167,11 @@ class MissingDataDetector:
     """
 
     def __init__(self, expected_interval: float, tolerance: float = 3.0,
-                 expected: Iterable[tuple[str, str]] = (), start: float = 0.0) -> None:
+                 expected: Iterable[tuple] = (), start: float = 0.0) -> None:
+        for name, v in (("expected_interval", expected_interval), ("tolerance", tolerance),
+                        ("start", start)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(f"{name} must be a finite number")
         if expected_interval <= 0 or tolerance <= 1:
             raise ValueError("expected_interval > 0 and tolerance > 1 required")
         self.limit = expected_interval * tolerance
@@ -176,11 +180,19 @@ class MissingDataDetector:
         self._open_gap: set[tuple[str, str]] = set()
         self._n = 0
         for stream in expected:
-            self.expect(*stream, start=start)
+            self.expect(*stream[:2], start=start,
+                        sensitivity=stream[2] if len(stream) > 2 else "public")
 
-    def expect(self, source: str, entity: str, start: float) -> None:
-        """Register a stream that must start by ``start + limit``."""
-        self._last_seen.setdefault((source, entity), start)
+    def expect(self, source: str, entity: str, start: float,
+               sensitivity: str = "public") -> None:
+        """Register a stream that must start by ``start + limit``. Give the
+        stream's classification so a gap on a restricted stream is itself
+        restricted (its identity appears in the gap event)."""
+        if sensitivity not in SENSITIVITY_LEVELS:
+            raise ValueError(f"unknown sensitivity: {sensitivity}")
+        key = (source, entity)
+        self._last_seen.setdefault(key, start)
+        self._sens[key] = most_restrictive([self._sens.get(key, "public"), sensitivity])
 
     def observe(self, event: Event) -> list[Event]:
         """Record a heartbeat; returns a ``data_recovered`` event if a gap closes."""

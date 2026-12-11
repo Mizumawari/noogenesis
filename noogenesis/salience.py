@@ -31,12 +31,17 @@ class Ignition:
 
 @dataclass(frozen=True)
 class Alert:
-    """A deterministic safety notification; costs no model call."""
+    """A deterministic safety notification; costs no model call. Keeps the
+    producer identity, sensitivity and tags (e.g. ``stale``, ``conflict``)
+    of the triggering event so consumers can act on provenance."""
 
     at: float
     entity: str
     event_id: str
     type: str
+    source: str = ""
+    sensitivity: str = "public"
+    tags: tuple[str, ...] = ()
 
 
 @dataclass
@@ -118,7 +123,8 @@ class IgnitionScheduler:
     def feed(self, event: Event, memory_reactivation: float = 0.0) -> Ignition | None:
         now = event.arrival
         if event.type in self.cfg.safety_types:
-            self.alerts.append(Alert(now, event.entity, event.id, event.type))
+            self.alerts.append(Alert(now, event.entity, event.id, event.type,
+                                     event.source, event.sensitivity, tuple(event.tags)))
             return None
         e = event.entity
         prior = self.activation(e, now)

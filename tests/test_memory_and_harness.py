@@ -91,10 +91,10 @@ class HarnessTests(unittest.TestCase):
 
     def test_safety_events_bypass_dedup(self):
         from noogenesis.events import Event
-        mk = lambda i, t: Event(id=i, source="s", observed_at=t, type="safety_violation",
-                                entity="a", dedup_key="safety:a")
+        mk = lambda i, t, arr=None: Event(id=i, source="s", observed_at=t, ingested_at=arr,
+                                          type="safety_violation", entity="a", dedup_key="safety:a")
         st = {}
-        out = preprocess([mk("s1", 10.0), mk("s2", 20.0), mk("s2", 21.0)], 30.0, 60.0,
+        out = preprocess([mk("s1", 10.0), mk("s2", 20.0), mk("s2", 20.0, 21.0)], 30.0, 60.0,
                          end=30.0, stats=st)
         self.assertEqual([e.id for e in out if e.type == "safety_violation"], ["s1", "s2"])
         self.assertEqual(st["safety_repeats"], 1)
@@ -169,7 +169,8 @@ class SecondPassTests(unittest.TestCase):
     def test_safety_ids_are_scoped_by_source(self):
         st = {}
         out = preprocess([self._safety("x", "p1", 1.0), self._safety("x", "p2", 2.0),
-                          self._safety("x", "p1", 3.0)], 30.0, 60.0, end=10.0, stats=st)
+                          self._safety("x", "p1", 1.0, ingested_at=3.0)], 30.0, 60.0,
+                         end=10.0, stats=st)
         got = [(e.source, e.id) for e in out if e.type == "safety_violation"]
         self.assertEqual(got, [("p1", "x"), ("p2", "x")])
         self.assertEqual(st["safety_repeats"], 1)
@@ -211,3 +212,39 @@ class SecondPassTests(unittest.TestCase):
         self.assertLess(len(d), Deduplicator.PRUNE_EVERY + 1)
         self.assertLess(len(s), SalienceScorer.PRUNE_EVERY + 1)
         self.assertGreater(d.evicted, 0)
+
+
+class ThirdPassTests(unittest.TestCase):
+    def test_replay_must_progress(self):
+        with self.assertRaises(ValueError):
+            preprocess([], 30.0, 60.0, start=1e18, tick=1.0)          # tick lost in rounding
+        with self.assertRaises(ValueError):
+            preprocess([], 30.0, 60.0, tick=1e-9, end=1e6)            # too many ticks
+        for bad in (1.0, 0.5, float("nan")):
+            with self.assertRaises(ValueError):
+                preprocess([], 30.0, 60.0, gap_tolerance=bad)
+
+    def test_safety_alert_keeps_provenance_and_conflicts_are_reported(self):
+        from noogenesis.events import Event
+        from noogenesis.experiments import salience_config
+        from noogenesis.policies import SaliencePolicy
+        mk = lambda mag, **kw: Event(id="x", source="p1", observed_at=1.0, type="safety_violation",
+                                     entity="a", magnitude=mag, sensitivity="restricted", **kw)
+        st = {}
+        out = preprocess([mk(1.0), mk(1.0), mk(2.0)], 30.0, 60.0, end=10.0, stats=st)
+        self.assertEqual((st["safety_repeats"], st["safety_conflicts"]), (1, 1))
+        c = SaliencePolicy(salience_config())
+        c.run(out, 10.0)
+        self.assertEqual(len(c.alerts), 2)
+        a = c.alerts[1]
+        self.assertEqual((a.source, a.sensitivity), ("p1", "restricted"))
+        self.assertIn("conflict", a.tags)
+
+    def test_expected_stream_classification(self):
+        from noogenesis.events import MissingDataDetector
+        m = MissingDataDetector(10.0, expected=[("secret-feed", "a", "restricted"), ("hb", "b")])
+        gaps = {g.entity: g for g in m.tick(100.0)}
+        self.assertEqual(gaps["a"].sensitivity, "restricted")
+        self.assertEqual(gaps["b"].sensitivity, "public")
+        with self.assertRaises(ValueError):
+            MissingDataDetector(10.0, expected=[("hb", "a", "secret")])
