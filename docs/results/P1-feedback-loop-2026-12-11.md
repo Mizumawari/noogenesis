@@ -45,7 +45,7 @@ Development (first round): seeds 0–19, stationary and shifting worlds. Reporte
 
 1. **The random exploration slot is the largest single cost** (about −0.06 recall where the budget is 3 items). Without it, the interest state beats the rule in every world.
 2. **The interest state is not better than discounted UCB.** Paired, UCB is ahead in recurring and costly and level elsewhere, except noisy feedback, where the interest state is ahead by about 0.02. Keep UCB as the baseline; this is not evidence of better cognition.
-3. **Persistence matters:** C beats the oracle reset in most worlds and is about level in shifting and recurring.
+3. **Persistence matters where the world is stable:** C beats the oracle reset in five worlds, is level in recurring and worse in shifting (0.395 vs 0.423, where the reset is told when the world changes).
 4. **The pre-declared streak guard failed** (negative result kept): it lowered recall in most worlds because fruitful topics are refuted about half the time at these base rates. It did reduce stale budget after shifts. Not retuned.
 5. After abrupt shifts, remembered interest still spends more budget on topics that stopped being fruitful (0.17–0.18 vs 0.12 for the rule).
 
