@@ -8,6 +8,7 @@ deterministic and independent of wall-clock time.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Iterable, Iterator
 
@@ -35,8 +36,18 @@ class Event:
     schema: int = SCHEMA_VERSION
 
     def __post_init__(self) -> None:
-        if not self.id:
-            raise ValueError("event id is required")
+        for name in ("id", "source", "type", "entity"):
+            v = getattr(self, name)
+            if not isinstance(v, str) or not v:
+                raise ValueError(f"{name} must be a non-empty string")
+        for name in ("observed_at", "magnitude", "confidence", "ingested_at", "ttl"):
+            v = getattr(self, name)
+            if v is None and name in ("ingested_at", "ttl"):
+                continue
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(f"{name} must be a finite number: {v!r}")
+        if not isinstance(self.tags, tuple) or not all(isinstance(t, str) for t in self.tags):
+            raise ValueError("tags must be a list of strings")
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError(f"confidence out of range: {self.confidence}")
         if self.magnitude < 0:
@@ -65,11 +76,25 @@ class Event:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Event":
+        """Strict parse shared with the Go kit (see schema/golden/)."""
+        if not isinstance(d, dict):
+            raise ValueError("event must be a JSON object")
+        missing = [k for k in ("id", "source", "observed_at", "type", "entity") if k not in d]
+        if missing:
+            raise ValueError(f"missing required fields: {missing}")
         known = {k: d[k] for k in cls.__dataclass_fields__ if k in d}
         if "tags" in known:
+            if not isinstance(known["tags"], list):
+                raise ValueError("tags must be a list of strings")
             known["tags"] = tuple(known["tags"])
         if known.get("schema", SCHEMA_VERSION) != SCHEMA_VERSION:
             raise ValueError(f"unsupported schema: {known['schema']}")
+        for k in ("ingested_at", "ttl"):
+            if k in known and known[k] is None:
+                del known[k]
+        for k in ("evidence_ref", "dedup_key", "sensitivity"):
+            if k in known and not isinstance(known[k], str):
+                raise ValueError(f"{k} must be a string")
         return cls(**known)
 
 
@@ -82,6 +107,14 @@ def dump_jsonl(events: Iterable[Event], path: str) -> None:
 def load_jsonl(path: str) -> list[Event]:
     with open(path, encoding="utf-8") as f:
         return [Event.from_dict(json.loads(line)) for line in f if line.strip()]
+
+
+SENSITIVITY_RANK = {s: i for i, s in enumerate(SENSITIVITY_LEVELS)}
+
+
+def most_restrictive(levels: Iterable[str]) -> str:
+    """Derived events inherit the most restrictive sensitivity of their inputs."""
+    return max(levels, key=SENSITIVITY_RANK.__getitem__, default="public")
 
 
 class Deduplicator:
@@ -111,36 +144,51 @@ class MissingDataDetector:
     Absence is not the same as "nothing happened": a stream that stops must
     be reported, not silently treated as zero activity. Runs without any
     model call.
+
+    Streams are tracked per (source, entity). Streams that are *expected*
+    can be registered up front with a start time, so a source that never
+    sends its first heartbeat is still reported.
     """
 
-    def __init__(self, expected_interval: float, tolerance: float = 3.0) -> None:
+    def __init__(self, expected_interval: float, tolerance: float = 3.0,
+                 expected: Iterable[tuple[str, str]] = (), start: float = 0.0) -> None:
         if expected_interval <= 0 or tolerance <= 1:
             raise ValueError("expected_interval > 0 and tolerance > 1 required")
         self.limit = expected_interval * tolerance
-        self._last_seen: dict[str, float] = {}
-        self._open_gap: set[str] = set()
+        self._last_seen: dict[tuple[str, str], float] = {}
+        self._sens: dict[tuple[str, str], str] = {}
+        self._open_gap: set[tuple[str, str]] = set()
         self._n = 0
+        for stream in expected:
+            self.expect(*stream, start=start)
+
+    def expect(self, source: str, entity: str, start: float) -> None:
+        """Register a stream that must start by ``start + limit``."""
+        self._last_seen.setdefault((source, entity), start)
 
     def observe(self, event: Event) -> list[Event]:
         """Record a heartbeat; returns a ``data_recovered`` event if a gap closes."""
+        key = (event.source, event.entity)
+        self._sens[key] = most_restrictive([self._sens.get(key, "public"), event.sensitivity])
         out: list[Event] = []
-        if event.entity in self._open_gap:
-            self._open_gap.discard(event.entity)
-            out.append(self._make("data_recovered", event.entity, event.arrival, 0.0))
-        self._last_seen[event.entity] = event.arrival
+        if key in self._open_gap:
+            self._open_gap.discard(key)
+            out.append(self._make("data_recovered", key, event.arrival, 0.0))
+        self._last_seen[key] = event.arrival
         return out
 
     def tick(self, now: float) -> list[Event]:
-        """Check all known entities at time ``now``; emit one event per new gap."""
+        """Check all known streams at ``now``; emit one event per new gap."""
         out = []
-        for entity, last in sorted(self._last_seen.items()):
-            if entity not in self._open_gap and now - last > self.limit:
-                self._open_gap.add(entity)
-                out.append(self._make("data_gap", entity, now, now - last))
+        for key, last in sorted(self._last_seen.items()):
+            if key not in self._open_gap and now - last > self.limit:
+                self._open_gap.add(key)
+                out.append(self._make("data_gap", key, now, now - last))
         return out
 
-    def _make(self, type_: str, entity: str, at: float, gap: float) -> Event:
+    def _make(self, type_: str, key: tuple[str, str], at: float, gap: float) -> Event:
         self._n += 1
+        source, entity = key
         return Event(
             id=f"mdd-{self._n}",
             source="missing_data_detector",
@@ -148,7 +196,9 @@ class MissingDataDetector:
             type=type_,
             entity=entity,
             magnitude=1.0,
-            evidence_ref=f"gap_seconds={gap:.1f}",
+            evidence_ref=f"stream={source};gap_seconds={gap:.1f}",
+            dedup_key=f"{type_}:{source}:{entity}",
+            sensitivity=self._sens.get(key, "public"),
             tags=("health",),
         )
 

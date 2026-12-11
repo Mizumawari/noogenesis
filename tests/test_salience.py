@@ -103,3 +103,34 @@ class BaselineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RearmRegressionTests(unittest.TestCase):
+    def test_two_isolated_strong_events_both_ignite(self):
+        sch = IgnitionScheduler(cfg(tau=10.0, cooldown=100.0))
+        self.assertIsNotNone(sch.feed(ev(1, 0, mag=5, key="a")))
+        # long quiet period: decayed far below threshold_off and past cooldown
+        self.assertIsNotNone(sch.feed(ev(2, 1000, mag=5, key="b")))
+
+    def test_continuing_burst_does_not_reignite(self):
+        sch = IgnitionScheduler(cfg(tau=1000.0, cooldown=0.0))
+        fired = [sch.feed(ev(i, i, mag=2, key=f"k{i}")) for i in range(10)]
+        self.assertEqual(sum(f is not None for f in fired), 1)
+
+
+class RulePolicyTests(unittest.TestCase):
+    def test_immediate_and_distinct_count(self):
+        from noogenesis.policies import RulePolicy
+        p = RulePolicy({"major": 3.0, "gap": 0.0}, {"sig"}, window=60.0, count=3,
+                       cooldown=0.0, quota=100, quota_window=1000.0)
+        stream = [ev(1, 0, "major", "a", mag=2), ev(2, 1, "major", "a", mag=4),
+                  ev(3, 2, "gap", "b", mag=1),
+                  ev(4, 10, "sig", "c", key="k"), ev(5, 11, "sig", "c", key="k"),
+                  ev(6, 12, "sig", "c", key="k2"), ev(7, 13, "sig", "c", key="k3")]
+        out = p.run(stream, 20)
+        self.assertEqual([(i.entity, i.at) for i in out], [("a", 1), ("b", 2), ("c", 13)])
+
+    def test_rejects_bad_params(self):
+        from noogenesis.policies import RulePolicy
+        with self.assertRaises(ValueError):
+            RulePolicy({}, {"sig"}, window=60.0, count=1, cooldown=0, quota=1, quota_window=1)

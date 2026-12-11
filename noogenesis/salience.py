@@ -110,16 +110,19 @@ class IgnitionScheduler:
             self.alerts.append(Alert(now, event.entity, event.id, event.type))
             return None
         e = event.entity
-        a = self.activation(e, now)
-        a = max(0.0, a + self.scorer.score(event) + memory_reactivation
+        prior = self.activation(e, now)
+        # Re-arm from the decayed prior activation *before* adding new input;
+        # otherwise a strong event after a long quiet period would keep the
+        # entity disarmed.
+        if not self._armed.get(e, True) and prior < self.cfg.threshold_off:
+            self._armed[e] = True
+        a = max(0.0, prior + self.scorer.score(event) + memory_reactivation
                 - self.cfg.inhibition)
         self._act[e], self._t[e] = a, now
         trig = self._recent_triggers.setdefault(e, deque(maxlen=8))
         trig.append(event.id)
 
         if not self._armed.get(e, True):
-            if a < self.cfg.threshold_off:
-                self._armed[e] = True
             return None
         if a < self.cfg.threshold_on:
             return None
@@ -135,7 +138,10 @@ class IgnitionScheduler:
         self.ignitions.append(ign)
         self._fired.append(now)
         self._last_fire[e] = now
+        # Hysteresis: stay disarmed until the decayed activation falls below
+        # threshold_off. Activation is kept (not reset), so a burst that
+        # continues does not re-ignite, while a new event after a quiet
+        # period does.
         self._armed[e] = False
-        self._act[e] = 0.0          # refractory reset after ignition
         trig.clear()
         return ign

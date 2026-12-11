@@ -6,8 +6,9 @@ from noogenesis.events import (Deduplicator, Event, MissingDataDetector,
                                dump_jsonl, load_jsonl, merge_streams)
 
 
-def ev(i, t, type_="x", entity="e", **kw):
-    return Event(id=str(i), source="test", observed_at=t, type=type_, entity=entity, **kw)
+def ev(i, t, type_="x", entity="e", source_override="test", **kw):
+    return Event(id=str(i), source=source_override, observed_at=t, type=type_,
+                 entity=entity, **kw)
 
 
 class EventTests(unittest.TestCase):
@@ -82,3 +83,67 @@ class MissingDataTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+GOLDEN = os.path.join(os.path.dirname(__file__), "..", "schema", "golden")
+
+
+class GoldenSchemaTests(unittest.TestCase):
+    """Shared with the Go kit: schema/golden/{valid,invalid}.jsonl."""
+
+    def _lines(self, name):
+        import json
+        with open(os.path.join(GOLDEN, name), encoding="utf-8") as f:
+            return [line for line in f if line.strip()]
+
+    def test_valid_lines_parse_with_defaults(self):
+        import json
+        events = [Event.from_dict(json.loads(l)) for l in self._lines("valid.jsonl")]
+        self.assertEqual(events[0].magnitude, 1.0)
+        self.assertEqual(events[0].confidence, 1.0)
+        self.assertEqual(events[0].sensitivity, "public")
+        self.assertEqual(events[2].arrival, 2.5)
+
+    def test_invalid_lines_rejected(self):
+        import json
+        for line in self._lines("invalid.jsonl"):
+            with self.subTest(line=line.strip()):
+                with self.assertRaises((ValueError, TypeError)):
+                    Event.from_dict(json.loads(line))
+
+
+class HardeningTests(unittest.TestCase):
+    def test_non_finite_rejected(self):
+        for bad in (float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                ev(1, bad)
+            with self.assertRaises(ValueError):
+                ev(1, 0.0, magnitude=bad)
+
+    def test_most_restrictive(self):
+        from noogenesis.events import most_restrictive
+        self.assertEqual(most_restrictive(["public", "restricted", "internal"]), "restricted")
+        self.assertEqual(most_restrictive([]), "public")
+
+
+class WatchdogStreamTests(unittest.TestCase):
+    def test_expected_stream_that_never_starts_is_reported(self):
+        m = MissingDataDetector(10.0, expected=[("hb", "a")], start=0.0)
+        self.assertEqual(m.tick(20.0), [])
+        gaps = m.tick(31.0)
+        self.assertEqual([(g.type, g.entity) for g in gaps], [("data_gap", "a")])
+        self.assertIn("stream=hb", gaps[0].evidence_ref)
+
+    def test_streams_tracked_per_source(self):
+        m = MissingDataDetector(10.0)
+        m.observe(ev(1, 0.0, "heartbeat", "a", source_override="s1"))
+        m.observe(ev(2, 0.0, "heartbeat", "a", source_override="s2"))
+        m.observe(ev(3, 25.0, "heartbeat", "a", source_override="s1"))
+        gaps = m.tick(35.0)
+        self.assertEqual(len(gaps), 1)
+        self.assertIn("stream=s2", gaps[0].evidence_ref)
+
+    def test_gap_inherits_sensitivity(self):
+        m = MissingDataDetector(10.0)
+        m.observe(ev(1, 0.0, "heartbeat", "a", sensitivity="restricted"))
+        self.assertEqual(m.tick(40.0)[0].sensitivity, "restricted")

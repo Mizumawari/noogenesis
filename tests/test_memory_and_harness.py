@@ -89,6 +89,36 @@ class HarnessTests(unittest.TestCase):
         gap_entities = {i.entity for i in inc if i.kind == "gap"}
         self.assertTrue(gap_entities <= {e.entity for e in out if e.type == "data_gap"})
 
+    def test_safety_events_bypass_dedup(self):
+        from noogenesis.events import Event
+        mk = lambda i, t: Event(id=i, source="s", observed_at=t, type="safety_violation",
+                                entity="a", dedup_key="safety:a")
+        st = {}
+        out = preprocess([mk("s1", 10.0), mk("s2", 20.0), mk("s2", 21.0)], 30.0, 60.0,
+                         end=30.0, stats=st)
+        self.assertEqual([e.id for e in out if e.type == "safety_violation"], ["s1", "s2"])
+        self.assertEqual(st["safety_repeats"], 1)
+
+    def test_terminal_outage_and_reorder_and_ttl(self):
+        from noogenesis.events import Event
+        hb = lambda i, t: Event(id=i, source="hb", observed_at=t, type="heartbeat", entity="a")
+        stale = Event(id="old", source="s", observed_at=0.0, ingested_at=100.0, ttl=5.0,
+                      type="minor_anomaly", entity="a")
+        st = {}
+        out = preprocess([hb("h2", 30.0), hb("h1", 0.0), stale], 30.0, 60.0,
+                         end=1000.0, expected=[("hb", "b")], stats=st)
+        gaps = sorted(((e.entity, e.arrival) for e in out if e.type == "data_gap"), key=lambda g: g[1])
+        self.assertEqual([g[0] for g in gaps], ["b", "a"])     # never-started b, then a
+        self.assertEqual((st["reordered"], st["stale_dropped"]), (1, 1))
+        self.assertFalse(any(e.id == "old" for e in out))
+
+    def test_redundant_calls_counted(self):
+        inc = [Incident("i1", "strong", "a", 100.0, 50.0)]
+        ign = [Ignition(110.0, "a", (), 0), Ignition(120.0, "a", (), 0)]
+        s = score("p", ign, inc)
+        self.assertEqual((s.true_calls, s.redundant_calls, s.detections), (2, 1, 1))
+        self.assertEqual(s.detections_per_call, 0.5)
+
     def test_scoring(self):
         inc = [Incident("i1", "strong", "a", 100.0, 50.0)]
         ign = [Ignition(120.0, "a", (), 0), Ignition(130.0, "a", (), 0),

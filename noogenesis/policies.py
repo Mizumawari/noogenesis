@@ -8,6 +8,9 @@ model call on. No model is actually called here; the harness measures
 A. PeriodicPolicy     -- ordinary scheduled invocation.
 B. EventDrivenPolicy  -- invoke on every event of a watched type.
 C. SaliencePolicy     -- leaky-integrator ignition (salience.py).
+R. RulePolicy         -- simple rules: immediate types plus a rolling count of
+                         distinct signals per entity (the baseline a scalar
+                         integrator must beat to justify itself).
 """
 
 from __future__ import annotations
@@ -111,3 +114,51 @@ class SaliencePolicy:
         self.alerts = sched.alerts
         self.suppressed_by_quota = sched.suppressed_by_quota
         return sched.ignitions
+
+
+class RulePolicy:
+    """Two plain rules sharing one quota and a per-entity cooldown:
+
+    1. any event of an ``immediate`` type at or above its minimum magnitude
+       (``immediate`` maps type -> minimum magnitude);
+    2. at least ``count`` events with *distinct* dedup keys of a ``counted``
+       type on one entity within ``window`` seconds.
+    """
+
+    def __init__(self, immediate: dict[str, float], counted: set[str], *,
+                 window: float, count: int, cooldown: float, quota: int,
+                 quota_window: float) -> None:
+        if count < 2 or window <= 0:
+            raise ValueError("count >= 2 and window > 0 required")
+        self.name = "R_rules_rate"
+        self.immediate, self.counted = immediate, counted
+        self.window, self.count = window, count
+        self.cooldown = cooldown
+        self._quota_args = (quota, quota_window)
+
+    def run(self, events: Iterable[Event], end: float) -> list[Ignition]:
+        quota = _Quota(*self._quota_args)
+        recent: dict[str, list[Event]] = {}
+        last_fire: dict[str, float] = {}
+        out: list[Ignition] = []
+        for ev in events:
+            fire, trig = False, (ev.id,)
+            if ev.type in self.immediate and ev.magnitude >= self.immediate[ev.type]:
+                fire = True
+            elif ev.type in self.counted:
+                q = [x for x in recent.get(ev.entity, [])
+                     if ev.arrival - x.arrival <= self.window and x.key != ev.key]
+                q.append(ev)
+                recent[ev.entity] = q
+                if len(q) >= self.count:
+                    fire, trig = True, tuple(x.id for x in q)
+            if not fire:
+                continue
+            if ev.arrival - last_fire.get(ev.entity, -float("inf")) < self.cooldown:
+                continue
+            if not quota.take(ev.arrival):
+                continue
+            last_fire[ev.entity] = ev.arrival
+            recent.pop(ev.entity, None)
+            out.append(Ignition(ev.arrival, ev.entity, trig, float(len(trig))))
+        return out
