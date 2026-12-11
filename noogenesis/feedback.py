@@ -21,6 +21,11 @@ A topic is fruitful (P(important) 0.35) or not (0.03).
 - recurring: set R1, except sessions 3 and 7 use a disjoint set R2
 - noisy: stationary set; 20% of verified results flipped, 10% of outcomes
   lost, the rest delivered 0-10 steps late
+- censored (second review round): stationary set; outcomes delivered 0-30
+  steps late and lost (censored) if they would arrive after the end of the
+  session (20 steps), so long delays are mostly lost rather than late.
+- costly (second review round): stationary set; each stimulus costs 1-3
+  units, budget 6 units per step, filled greedily in score order
 
 Outcomes are keyed per stimulus: the processor's result, loss and delay
 for a stimulus depend only on (seed, stimulus id), so every policy that
@@ -77,8 +82,10 @@ GAMMA = 0.98
 NOISE_FLIP, NOISE_LOSS, NOISE_DELAY = 0.2, 0.1, 10
 REORDER_WINDOW = 20.0
 REPORT_SEEDS = range(1000, 1020)
-WORLDS = ("stationary", "shifting", "gradual", "recurring", "noisy")
-HELD_OUT = ("gradual", "recurring", "noisy")
+WORLDS = ("stationary", "shifting", "gradual", "recurring", "noisy", "censored", "costly")
+HELD_OUT = ("gradual", "recurring", "noisy", "censored", "costly")
+COST_BUDGET = 6
+CENSOR_DELAY = 30
 POLICIES = ("A_rule", "B_explore", "C_persistent", "C_noexplore", "C_guard",
             "F_window", "G_dUCB", "D_reset_oracle")
 INTEREST_POLICIES = ("C_persistent", "C_noexplore", "C_guard", "D_reset_oracle")
@@ -124,6 +131,13 @@ def make_world(seed: int, kind: str) -> tuple[list[list[Stimulus]], list[set[str
     return steps, by_session
 
 
+def stimulus_cost(seed: int, st: Stimulus, kind: str) -> int:
+    if kind != "costly":
+        return 1
+    h = hashlib.sha256(f"cost:{seed}:{st.id}".encode()).digest()
+    return 1 + h[0] % 3
+
+
 def keyed_outcome(seed: int, st: Stimulus, kind: str) -> tuple[str, bool, int]:
     """(result, lost, delay) for a stimulus; identical for every policy."""
     h = hashlib.sha256(f"{seed}:{st.id}".encode()).digest()
@@ -133,6 +147,8 @@ def keyed_outcome(seed: int, st: Stimulus, kind: str) -> tuple[str, bool, int]:
     else:
         result = "refuted" if rng.random() < 0.8 else "inconclusive"
     flip, lost, delay = rng.random(), rng.random(), rng.randrange(NOISE_DELAY + 1)
+    if kind == "censored":
+        return result, False, rng.randrange(CENSOR_DELAY + 1)
     if kind != "noisy":
         return result, False, 0
     if result != "inconclusive" and flip < NOISE_FLIP:
@@ -239,12 +255,19 @@ def run_policy(policy: str, seed: int, kind: str, state_dir: str | None = None) 
                 res.restarts += 1
         res.important += sum(s.important for s in batch)
         ranked = sorted(batch, key=lambda s: (-(s.magnitude + bonus(s, now)), s.id))
+        budget = COST_BUDGET if kind == "costly" else BUDGET
+        cost = {s.id: stimulus_cost(seed, s, kind) for s in batch}
+        chosen, used = [], 0
+        for s in ranked:
+            if used + cost[s.id] <= budget - (1 if explore else 0):
+                chosen.append(s)
+                used += cost[s.id]
+            if used >= budget - (1 if explore else 0):
+                break
         if explore:
-            chosen = ranked[:BUDGET - 1]
-            rest = ranked[BUDGET - 1:]
-            chosen.append(rest[explore_rng.randrange(len(rest))])
-        else:
-            chosen = ranked[:BUDGET]
+            rest = [s for s in ranked if s not in chosen and cost[s.id] <= budget - used]
+            if rest:
+                chosen.append(rest[explore_rng.randrange(len(rest))])
         prev = by_session[session - 1] if session > 0 else by_session[0]
         for st in chosen:
             res.examined += 1
@@ -252,6 +275,8 @@ def run_policy(policy: str, seed: int, kind: str, state_dir: str | None = None) 
             if st.topic in prev and st.topic not in by_session[session]:
                 res.stale_budget += 1
             result, lost, delay = keyed_outcome(seed, st, kind)
+            if kind == "censored" and (i + delay) // STEPS != session:
+                lost = True
             if not lost:
                 pending[i + delay].append((st, result))
         for st, result in pending.pop(i, []):   # delivered at end of step
@@ -296,8 +321,10 @@ def run(seeds=REPORT_SEEDS) -> dict:
                     "recall_minus_A": _paired_ci([r.recall - a.recall for r, a in zip(rs, runs["A_rule"])]),
                 }
             g, c = runs["C_guard"], runs["C_persistent"]
+            ne, u = runs["C_noexplore"], runs["G_dUCB"]
             out[kind] = {"policies": rows,
                          "C_guard_minus_C_recall": _paired_ci([x.recall - y.recall for x, y in zip(g, c)]),
+                         "C_noexplore_minus_G_recall": _paired_ci([x.recall - y.recall for x, y in zip(ne, u)]),
                          "C_guard_drift_resets": round(statistics.fmean(r.drift_resets for r in g), 1),
                          "quarantined_C": round(statistics.fmean(r.quarantined for r in c), 1)}
     return out

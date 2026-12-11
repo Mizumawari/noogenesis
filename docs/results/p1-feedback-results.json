@@ -7,7 +7,9 @@
     "held_out_worlds": [
       "gradual",
       "recurring",
-      "noisy"
+      "noisy",
+      "censored",
+      "costly"
     ],
     "parameters": {
       "topics": 30,
@@ -144,6 +146,11 @@
         -0.046,
         -0.022
       ],
+      "C_noexplore_minus_G_recall": [
+        -0.013,
+        -0.026,
+        0.0
+      ],
       "C_guard_drift_resets": 12.4,
       "quarantined_C": 0.0
     },
@@ -258,6 +265,11 @@
         0.008,
         -0.002,
         0.018
+      ],
+      "C_noexplore_minus_G_recall": [
+        0.003,
+        -0.007,
+        0.011
       ],
       "C_guard_drift_resets": 13.1,
       "quarantined_C": 0.0
@@ -374,6 +386,11 @@
         -0.034,
         -0.004
       ],
+      "C_noexplore_minus_G_recall": [
+        0.005,
+        -0.007,
+        0.017
+      ],
       "C_guard_drift_resets": 12.4,
       "quarantined_C": 0.0
     },
@@ -487,6 +504,11 @@
       "C_guard_minus_C_recall": [
         -0.011,
         -0.021,
+        -0.001
+      ],
+      "C_noexplore_minus_G_recall": [
+        -0.016,
+        -0.031,
         -0.001
       ],
       "C_guard_drift_resets": 13.7,
@@ -604,7 +626,252 @@
         -0.037,
         -0.01
       ],
+      "C_noexplore_minus_G_recall": [
+        0.024,
+        0.008,
+        0.04
+      ],
       "C_guard_drift_resets": 12.7,
+      "quarantined_C": 0.0
+    },
+    "censored": {
+      "policies": {
+        "A_rule": {
+          "recall": [
+            0.433,
+            0.025
+          ],
+          "precision": 0.177,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "B_explore": {
+          "recall": [
+            0.373,
+            0.034
+          ],
+          "precision": 0.152,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            -0.059,
+            -0.071,
+            -0.049
+          ]
+        },
+        "C_persistent": {
+          "recall": [
+            0.443,
+            0.032
+          ],
+          "precision": 0.181,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.011,
+            -0.004,
+            0.026
+          ]
+        },
+        "C_noexplore": {
+          "recall": [
+            0.519,
+            0.038
+          ],
+          "precision": 0.212,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.086,
+            0.07,
+            0.102
+          ]
+        },
+        "C_guard": {
+          "recall": [
+            0.44,
+            0.033
+          ],
+          "precision": 0.18,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.007,
+            -0.007,
+            0.022
+          ]
+        },
+        "F_window": {
+          "recall": [
+            0.483,
+            0.041
+          ],
+          "precision": 0.198,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.05,
+            0.038,
+            0.063
+          ]
+        },
+        "G_dUCB": {
+          "recall": [
+            0.526,
+            0.046
+          ],
+          "precision": 0.215,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.093,
+            0.077,
+            0.111
+          ]
+        },
+        "D_reset_oracle": {
+          "recall": [
+            0.387,
+            0.029
+          ],
+          "precision": 0.158,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            -0.045,
+            -0.055,
+            -0.035
+          ]
+        }
+      },
+      "C_guard_minus_C_recall": [
+        -0.004,
+        -0.007,
+        -0.001
+      ],
+      "C_noexplore_minus_G_recall": [
+        -0.007,
+        -0.02,
+        0.005
+      ],
+      "C_guard_drift_resets": 1.4,
+      "quarantined_C": 0.0
+    },
+    "costly": {
+      "policies": {
+        "A_rule": {
+          "recall": [
+            0.45,
+            0.031
+          ],
+          "precision": 0.161,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "B_explore": {
+          "recall": [
+            0.434,
+            0.025
+          ],
+          "precision": 0.136,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            -0.016,
+            -0.026,
+            -0.007
+          ]
+        },
+        "C_persistent": {
+          "recall": [
+            0.552,
+            0.042
+          ],
+          "precision": 0.174,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.102,
+            0.083,
+            0.122
+          ]
+        },
+        "C_noexplore": {
+          "recall": [
+            0.565,
+            0.039
+          ],
+          "precision": 0.204,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.115,
+            0.099,
+            0.13
+          ]
+        },
+        "C_guard": {
+          "recall": [
+            0.517,
+            0.033
+          ],
+          "precision": 0.163,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.067,
+            0.051,
+            0.082
+          ]
+        },
+        "F_window": {
+          "recall": [
+            0.572,
+            0.031
+          ],
+          "precision": 0.181,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.122,
+            0.108,
+            0.137
+          ]
+        },
+        "G_dUCB": {
+          "recall": [
+            0.591,
+            0.032
+          ],
+          "precision": 0.212,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.141,
+            0.128,
+            0.155
+          ]
+        },
+        "D_reset_oracle": {
+          "recall": [
+            0.488,
+            0.03
+          ],
+          "precision": 0.154,
+          "stale_share": 0.0,
+          "recall_minus_A": [
+            0.038,
+            0.025,
+            0.051
+          ]
+        }
+      },
+      "C_guard_minus_C_recall": [
+        -0.035,
+        -0.045,
+        -0.025
+      ],
+      "C_noexplore_minus_G_recall": [
+        -0.026,
+        -0.039,
+        -0.012
+      ],
+      "C_guard_drift_resets": 13.6,
       "quarantined_C": 0.0
     }
   }

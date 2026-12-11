@@ -1,7 +1,8 @@
 import tempfile
 import unittest
 
-from noogenesis.feedback import (POLICIES, WORLDS, keyed_outcome, make_world, run_policy)
+from noogenesis.feedback import (POLICIES, WORLDS, keyed_outcome, make_world, run_policy,
+                                 stimulus_cost)
 
 
 class FeedbackExperimentTests(unittest.TestCase):
@@ -42,6 +43,20 @@ class FeedbackExperimentTests(unittest.TestCase):
     def test_noisy_world_has_no_quarantine_from_delays(self):
         r = run_policy("C_persistent", 4, "noisy")
         self.assertEqual(r.quarantined, 0)     # delays (<=10) stay inside the reorder window
+
+
+    def test_costly_world_respects_cost_budget(self):
+        steps, _ = make_world(6, "costly")
+        costs = {stimulus_cost(6, s, "costly") for b in steps[:3] for s in b}
+        self.assertEqual(costs, {1, 2, 3})
+        self.assertEqual(stimulus_cost(6, steps[0][0], "stationary"), 1)
+        r = run_policy("A_rule", 6, "costly")
+        self.assertLessEqual(r.examined, 6 * len(steps))
+
+    def test_censored_world_loses_outcomes_past_session_end(self):
+        steps, _ = make_world(7, "censored")
+        delays = [keyed_outcome(7, s, "censored")[2] for b in steps[:4] for s in b]
+        self.assertGreater(max(delays), 20)
 
 
 if __name__ == "__main__":

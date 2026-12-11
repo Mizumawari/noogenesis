@@ -274,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
             print(_table(f"feedback loop, {world} world{tag}", fw["policies"],
                          ["recall", "precision", "stale_share", "recall_minus_A"]))
             print(f"C_guard - C recall (mean, 95% CI): {fw['C_guard_minus_C_recall']}")
+            print(f"C_noexplore - G_dUCB recall (mean, 95% CI): {fw['C_noexplore_minus_G_recall']}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2, ensure_ascii=False)
