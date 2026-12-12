@@ -8,7 +8,11 @@
 //
 // Expired entries (past their TTL at -now; default: current Unix time) are
 // listed separately and must not be acted on as if current. ack and
-// compact take the outbox writer lock.
+// compact take the per-operation outbox lock (FILE.lock), waiting up to
+// -lock-wait if a producer is mid-append. They never take devrun's lifetime
+// FILE.producer.lock, so ack works while a live producer runs. Run compact
+// only with the producer stopped: compaction can lower the highest seq in
+// the file, and a live producer would then reuse lower seq values.
 package main
 
 import (
@@ -33,11 +37,12 @@ func main() {
 func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("devoutbox", flag.ContinueOnError)
 	path := fs.String("outbox", "", "outbox file written by devrun -outbox")
+	lockWait := fs.Duration("lock-wait", 10*time.Second, "ack/compact: how long to wait for the outbox lock")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *path == "" || fs.NArg() == 0 {
-		return errors.New("usage: devoutbox -outbox FILE (pending [-now T] | ack KEY... | compact -now T -horizon H)")
+		return errors.New("usage: devoutbox -outbox FILE [-lock-wait D] (pending [-now T] | ack KEY... | compact -now T -horizon H)")
 	}
 	ob := persist.Outbox{Path: *path, AcksPath: *path + ".acks"}
 	sub := flag.NewFlagSet(fs.Arg(0), flag.ContinueOnError)
@@ -62,7 +67,7 @@ func run(args []string, out io.Writer) error {
 		}
 		return enc.Encode(map[string]any{"now": *now, "pending": live, "expired": expired})
 	case "ack", "compact":
-		unlock, err := persist.Lock(*path + ".lock")
+		unlock, err := persist.LockWait(*path+".lock", *lockWait)
 		if err != nil {
 			return err
 		}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func man(gen int64, ids ...string) Manifest {
@@ -261,5 +262,51 @@ func TestCrashDuringFirstCommitHoldsNoState(t *testing.T) {
 	}
 	if NextGeneration(dir) != 2 {
 		t.Fatal("uncommitted generation number reused")
+	}
+}
+
+func TestLockWaitRetriesUntilReleaseAndTimesOut(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "o.lock")
+	release, err := Lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Held past the timeout: ErrLocked after waiting.
+	start := time.Now()
+	if _, err := LockWait(p, 100*time.Millisecond); !errors.Is(err, ErrLocked) {
+		t.Fatalf("expected ErrLocked after timeout, got %v", err)
+	}
+	if d := time.Since(start); d < 100*time.Millisecond {
+		t.Fatalf("returned before timeout: %v", d)
+	}
+	// Released within the timeout: succeeds.
+	go func() { time.Sleep(50 * time.Millisecond); release() }()
+	r2, err := LockWait(p, 5*time.Second)
+	if err != nil {
+		t.Fatalf("LockWait after release: %v", err)
+	}
+	if _, err := Lock(p); !errors.Is(err, ErrLocked) {
+		t.Fatalf("LockWait did not hold the lock: %v", err)
+	}
+	r2()
+}
+
+// LockWait must not start an attempt after its deadline: a lock released
+// during the final sleep is not acquired by a caller that already timed out.
+func TestLockWaitNoAttemptAfterDeadline(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "o.lock")
+	release, err := Lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := LockWaitPoll
+	LockWaitPoll = 200 * time.Millisecond
+	defer func() { LockWaitPoll = old }()
+	go func() { time.Sleep(80 * time.Millisecond); release() }()
+	if r, err := LockWait(p, 50*time.Millisecond); !errors.Is(err, ErrLocked) {
+		if r != nil {
+			r()
+		}
+		t.Fatalf("acquired after deadline: %v", err)
 	}
 }

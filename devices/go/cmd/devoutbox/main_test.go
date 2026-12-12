@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Mizumawari/noogenesis/devices/go/persist"
 )
@@ -48,5 +50,59 @@ func TestPendingAckCompact(t *testing.T) {
 	}
 	if err := run([]string{"-outbox", p, "nope"}, &out); err == nil {
 		t.Fatal("unknown command accepted")
+	}
+}
+
+// A producer (devrun) takes the outbox lock only around each append. A
+// consumer's ack must succeed between appends, wait out a brief overlap,
+// and fail (not hang) if the lock is held past -lock-wait.
+func TestAckBetweenProducerAppends(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "o.jsonl")
+	ob := persist.Outbox{Path: p, AcksPath: p + ".acks"}
+	produce := func(id string) {
+		unlock, err := persist.LockWait(p+".lock", time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		if _, err := ob.Append([]persist.Entry{{Key: persist.KeyFor("s", id), At: 0,
+			Event: json.RawMessage(`{}`)}}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	produce("1")
+	var out bytes.Buffer
+	if err := run([]string{"-outbox", p, "ack", persist.KeyFor("s", "1")}, &out); err != nil {
+		t.Fatalf("ack between appends: %v", err)
+	}
+	produce("2")
+
+	// Brief overlap: producer holds the lock for 100 ms; ack waits.
+	hold, err := persist.Lock(p + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { time.Sleep(100 * time.Millisecond); hold() }()
+	if err := run([]string{"-outbox", p, "-lock-wait", "5s", "ack", persist.KeyFor("s", "2")}, &out); err != nil {
+		t.Fatalf("ack during brief overlap: %v", err)
+	}
+	if err := run([]string{"-outbox", p, "compact", "-now", "1", "-horizon", "100"}, &out); err != nil {
+		t.Fatalf("compact between appends: %v", err)
+	}
+	produce("3")
+	live, _, err := ob.Pending(1)
+	if err != nil || len(live) != 1 || live[0].Key != persist.KeyFor("s", "3") {
+		t.Fatalf("pending after acks: %v %v", live, err)
+	}
+
+	// Held past -lock-wait: ack fails with ErrLocked.
+	hold, err = persist.Lock(p + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold()
+	err = run([]string{"-outbox", p, "-lock-wait", "50ms", "ack", persist.KeyFor("s", "3")}, &out)
+	if !errors.Is(err, persist.ErrLocked) {
+		t.Fatalf("expected ErrLocked, got %v", err)
 	}
 }
