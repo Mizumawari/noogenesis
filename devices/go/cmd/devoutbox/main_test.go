@@ -45,7 +45,9 @@ func TestPendingAckCompact(t *testing.T) {
 	}
 	var cr persist.CompactResult
 	json.Unmarshal(out.Bytes(), &cr)
-	if cr.Dropped != 2 {
+	// Both entries are handled and past the horizon; the highest-seq one is
+	// kept so that seq never goes backward on the next append.
+	if cr.Dropped != 1 || cr.KeptForSeq != 1 {
 		t.Fatalf("compact: %s", out.String())
 	}
 	if err := run([]string{"-outbox", p, "nope"}, &out); err == nil {
@@ -82,7 +84,7 @@ func TestAckBetweenProducerAppends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { time.Sleep(100 * time.Millisecond); hold() }()
+	go func(release func() error) { time.Sleep(100 * time.Millisecond); release() }(hold)
 	if err := run([]string{"-outbox", p, "-lock-wait", "5s", "ack", persist.KeyFor("s", "2")}, &out); err != nil {
 		t.Fatalf("ack during brief overlap: %v", err)
 	}

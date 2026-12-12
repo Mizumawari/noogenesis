@@ -10,9 +10,8 @@
 // listed separately and must not be acted on as if current. ack and
 // compact take the per-operation outbox lock (FILE.lock), waiting up to
 // -lock-wait if a producer is mid-append. They never take devrun's lifetime
-// FILE.producer.lock, so ack works while a live producer runs. Run compact
-// only with the producer stopped: compaction can lower the highest seq in
-// the file, and a live producer would then reuse lower seq values.
+// FILE.producer.lock, so ack and compact work while a live producer runs.
+// compact always keeps the highest-seq entry, so seq never goes backward.
 package main
 
 import (
