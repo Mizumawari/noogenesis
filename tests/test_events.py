@@ -12,6 +12,18 @@ def ev(i, t, type_="x", entity="e", source_override="test", **kw):
 
 
 class EventTests(unittest.TestCase):
+    def test_invalid_detector_times_do_not_change_state(self):
+        detector = MissingDataDetector(1, expected=[("test", "e")])
+        for bad in (True, float("nan"), float("inf"), "1"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    Deduplicator(bad)
+                with self.assertRaises(ValueError):
+                    detector.expect("test", "other", bad)
+                with self.assertRaises(ValueError):
+                    detector.tick(bad)
+        self.assertEqual([e.entity for e in detector.tick(4)], ["e"])
+
     def test_validation(self):
         with self.assertRaises(ValueError):
             ev(1, 0, confidence=1.5)
