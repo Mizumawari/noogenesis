@@ -5,7 +5,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -426,5 +428,78 @@ func TestSecondWriterIsRefused(t *testing.T) {
 	f.state = dir
 	if _, err := runOut(t, f, stream(false)); err == nil || !strings.Contains(err.Error(), "locked") {
 		t.Fatalf("second writer not refused: %v", err)
+	}
+}
+
+// A running producer must not hold the outbox lock between commits:
+// a consumer acks while devrun is still reading input (VPS shadow
+// 2026-12-12: lifetime lock made ack impossible in -live mode).
+func TestConsumerAcksWhileProducerRuns(t *testing.T) {
+	f := base(t, restartCfg)
+	f.state, f.outbox, f.every = t.TempDir(), filepath.Join(t.TempDir(), "esc.jsonl"), 50
+	ob := persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks"}
+	lines := strings.SplitAfter(stream(false), "\n")
+	half := len(lines) / 2
+	pr, pw := io.Pipe()
+	defer pw.Close() // unblock the producer if the test fails early
+	done := make(chan error, 1)
+	go func() {
+		var out, errb bytes.Buffer
+		done <- run(f, pr, &out, &errb)
+	}()
+	if _, err := io.WriteString(pw, strings.Join(lines[:half], "")); err != nil {
+		t.Fatal(err)
+	}
+	var live []persist.Entry
+	for deadline := time.Now().Add(10 * time.Second); len(live) == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("no escalation committed to the outbox mid-run")
+		}
+		time.Sleep(10 * time.Millisecond)
+		l, x, _ := ob.Pending(1000)
+		live = append(l, x...)
+	}
+	// devrun is still running (stdin open). Ack under the same lock path
+	// devoutbox uses.
+	unlock, err := persist.LockWait(f.outbox+".lock", 5*time.Second)
+	if err != nil {
+		t.Fatalf("consumer could not take the outbox lock while producer runs: %v", err)
+	}
+	if err := ob.Ack([]string{live[0].Key}); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	// A second producer on the same outbox is refused while the first runs,
+	// even with its own state directory (lifetime FILE.producer.lock).
+	f2 := f
+	f2.state = t.TempDir()
+	f2.health = filepath.Join(t.TempDir(), "health2.json")
+	if _, err := runOut(t, f2, stream(false)); err == nil || !errors.Is(err, persist.ErrLocked) ||
+		!strings.Contains(err.Error(), "outbox producer") {
+		t.Fatalf("second producer on same outbox not refused: %v", err)
+	}
+	// The refused producer's attempt must not block the consumer.
+	unlock, err = persist.LockWait(f.outbox+".lock", 5*time.Second)
+	if err != nil {
+		t.Fatalf("consumer lock after refused producer: %v", err)
+	}
+	if len(live) > 1 {
+		if err := ob.Ack([]string{live[1].Key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock()
+	if _, err := io.WriteString(pw, strings.Join(lines[half:], "")); err != nil {
+		t.Fatal(err)
+	}
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("producer failed after concurrent ack: %v", err)
+	}
+	al, ax, _ := ob.Pending(1000)
+	for _, e := range append(al, ax...) {
+		if e.Key == live[0].Key {
+			t.Fatalf("acked key %s pending again", e.Key)
+		}
 	}
 }

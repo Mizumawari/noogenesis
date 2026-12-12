@@ -174,12 +174,17 @@ func run(f flags, in io.Reader, stdout, stderr io.Writer) error {
 		}
 	}
 	if f.outbox != "" {
-		h.outbox = &persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks", Limit: f.outboxLimit}
-		unlock, err := persist.Lock(f.outbox + ".lock")
+		// Two locks: FILE.producer.lock is held for the process lifetime
+		// (non-blocking; a second producer on the same outbox is refused,
+		// even with a different state directory) and is never taken by
+		// devoutbox. FILE.lock is taken only around each append in
+		// commit(), so a consumer can ack or compact while we run.
+		unlock, err := persist.Lock(f.outbox + ".producer.lock")
 		if err != nil {
-			return fmt.Errorf("outbox: %w", err)
+			return fmt.Errorf("outbox producer: %w", err)
 		}
 		defer unlock()
+		h.outbox = &persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks", Limit: f.outboxLimit}
 	}
 
 	// Desired state from config.
@@ -351,6 +356,21 @@ func run(f flags, in io.Reader, stdout, stderr io.Writer) error {
 	return he.Encode(map[string]any{"report": h.report, "status": rt.Status()})
 }
 
+// outboxLockWait bounds how long an append waits for a consumer's ack or
+// compact to release the outbox lock.
+const outboxLockWait = 10 * time.Second
+
+// appendOutbox appends pending escalations holding the outbox lock only for
+// the duration of the append.
+func (h *host) appendOutbox() (persist.AppendResult, error) {
+	unlock, err := persist.LockWait(h.outbox.Path+".lock", outboxLockWait)
+	if err != nil {
+		return persist.AppendResult{}, fmt.Errorf("outbox: %w", err)
+	}
+	defer unlock()
+	return h.outbox.Append(h.pending, h.cursor.LastArrival)
+}
+
 // commit appends pending escalations to the outbox, then writes a new
 // generation (states + cursor) and makes it current.
 func (h *host) commit() error {
@@ -370,7 +390,7 @@ func (h *host) commit() error {
 	var seq int64
 	h.commits++
 	if h.outbox != nil {
-		res, err := h.outbox.Append(h.pending, h.cursor.LastArrival)
+		res, err := h.appendOutbox()
 		if err != nil {
 			return err
 		}

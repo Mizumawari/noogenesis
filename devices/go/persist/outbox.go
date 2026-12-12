@@ -268,6 +268,9 @@ func (o Outbox) Pending(now float64) (live, expired []Entry, err error) {
 type CompactResult struct {
 	Kept    int `json:"kept"`
 	Dropped int `json:"dropped"`
+	// KeptForSeq is 1 when the highest-seq entry was droppable but kept
+	// (counted in Kept) so that seq never goes backward.
+	KeptForSeq int `json:"kept_for_seq,omitempty"`
 }
 
 // Compact bounds disk and memory: it rewrites the outbox keeping every
@@ -276,6 +279,13 @@ type CompactResult struct {
 // within the horizon is still recognised as a duplicate). Older handled
 // entries are dropped; a replay older than the horizon could re-add them,
 // so the horizon must exceed the oldest input a host may replay.
+//
+// The entry with the highest seq is always kept, even when it is
+// droppable. Append derives the next seq from the highest seq in the file,
+// so dropping the newest entries would let later appends reuse lower seq
+// values. Keeping that one entry makes seq monotonic across compaction,
+// whether or not a producer is running (compaction and append are both
+// serialised by <path>.lock).
 func (o Outbox) Compact(now, horizon float64) (CompactResult, error) {
 	var res CompactResult
 	acked, err := o.acked()
@@ -286,13 +296,22 @@ func (o Outbox) Compact(now, horizon float64) (CompactResult, error) {
 	if err != nil {
 		return res, err
 	}
+	top := -1
+	for i, e := range all {
+		if top < 0 || e.Seq > all[top].Seq {
+			top = i
+		}
+	}
 	var keep []Entry
 	keepKeys := map[string]bool{}
-	for _, e := range all {
+	for i, e := range all {
 		handled := acked[e.Key] || (e.TTL > 0 && now > e.At+e.TTL)
 		if handled && e.At < now-horizon {
-			res.Dropped++
-			continue
+			if i != top {
+				res.Dropped++
+				continue
+			}
+			res.KeptForSeq = 1
 		}
 		keep = append(keep, e)
 		keepKeys[e.Key] = true

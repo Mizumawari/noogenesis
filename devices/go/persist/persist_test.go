@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func man(gen int64, ids ...string) Manifest {
@@ -261,5 +262,138 @@ func TestCrashDuringFirstCommitHoldsNoState(t *testing.T) {
 	}
 	if NextGeneration(dir) != 2 {
 		t.Fatal("uncommitted generation number reused")
+	}
+}
+
+func TestLockWaitRetriesUntilReleaseAndTimesOut(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "o.lock")
+	release, err := Lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Held past the timeout: ErrLocked after waiting.
+	start := time.Now()
+	if _, err := LockWait(p, 100*time.Millisecond); !errors.Is(err, ErrLocked) {
+		t.Fatalf("expected ErrLocked after timeout, got %v", err)
+	}
+	if d := time.Since(start); d < 100*time.Millisecond {
+		t.Fatalf("returned before timeout: %v", d)
+	}
+	// Released within the timeout: succeeds.
+	go func() { time.Sleep(50 * time.Millisecond); release() }()
+	r2, err := LockWait(p, 5*time.Second)
+	if err != nil {
+		t.Fatalf("LockWait after release: %v", err)
+	}
+	if _, err := Lock(p); !errors.Is(err, ErrLocked) {
+		t.Fatalf("LockWait did not hold the lock: %v", err)
+	}
+	r2()
+}
+
+// LockWait must not start an attempt after its deadline: a lock released
+// during the final sleep is not acquired by a caller that already timed out.
+func TestLockWaitNoAttemptAfterDeadline(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "o.lock")
+	release, err := Lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := LockWaitPoll
+	LockWaitPoll = 200 * time.Millisecond
+	defer func() { LockWaitPoll = old }()
+	go func() { time.Sleep(80 * time.Millisecond); release() }()
+	if r, err := LockWait(p, 50*time.Millisecond); !errors.Is(err, ErrLocked) {
+		if r != nil {
+			r()
+		}
+		t.Fatalf("acquired after deadline: %v", err)
+	}
+}
+
+// Compaction that would drop the newest entries keeps the highest-seq one,
+// so the next append never reuses a seq (with or without a live producer).
+func TestCompactKeepsSeqMonotonic(t *testing.T) {
+	o := ob(t)
+	if _, err := o.Append([]Entry{ent("s", "1", 0, 0, `{}`), ent("s", "2", 0, 0, `{}`)}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Ack([]string{KeyFor("s", "1"), KeyFor("s", "2")}); err != nil {
+		t.Fatal(err)
+	}
+	cr, err := o.Compact(1000, 10) // both handled and older than the horizon
+	if err != nil || cr.Dropped != 1 || cr.Kept != 1 || cr.KeptForSeq != 1 {
+		t.Fatalf("compact: %+v %v", cr, err)
+	}
+	live, expired, _ := o.Pending(1000)
+	if len(live) != 0 || len(expired) != 0 {
+		t.Fatalf("kept seq anchor must stay handled: %v %v", live, expired)
+	}
+	res, err := o.Append([]Entry{ent("s", "3", 1000, 0, `{}`)}, 1000)
+	if err != nil || res.Seq != 3 {
+		t.Fatalf("seq after compaction = %d (want 3): %v", res.Seq, err)
+	}
+	// A second compaction moves the anchor to the new top entry.
+	if err := o.Ack([]string{KeyFor("s", "3")}); err != nil {
+		t.Fatal(err)
+	}
+	cr, err = o.Compact(5000, 10)
+	if err != nil || cr.Kept != 1 || cr.Dropped != 1 {
+		t.Fatalf("second compact: %+v %v", cr, err)
+	}
+	es, _ := o.Entries()
+	if len(es) != 1 || es[0].Seq != 3 {
+		t.Fatalf("anchor: %v", es)
+	}
+}
+
+// A live producer and a consumer that acks and compacts after every
+// append (the pattern docs/RESTART.md allows while devrun runs, since both
+// take <path>.lock per operation): every seq the consumer sees is new and
+// increasing. Without the seq anchor in Compact this resets to 1 each time.
+func TestCompactBetweenAppendsNeverReusesSeq(t *testing.T) {
+	o := ob(t)
+	lock := o.Path + ".lock"
+	withLock := func(f func() error) {
+		t.Helper()
+		unlock, err := LockWait(lock, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		if err := f(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []int64
+	for i := 0; i < 20; i++ {
+		withLock(func() error {
+			_, err := o.Append([]Entry{ent("s", fmt.Sprint(i), 0, 0, `{}`)}, 0)
+			return err
+		})
+		withLock(func() error {
+			live, _, err := o.Pending(0)
+			if err != nil {
+				return err
+			}
+			var keys []string
+			for _, e := range live {
+				seen = append(seen, e.Seq)
+				keys = append(keys, e.Key)
+			}
+			if err := o.Ack(keys); err != nil {
+				return err
+			}
+			_, err = o.Compact(1e9, 1) // drop every handled entry it may
+			return err
+		})
+	}
+	if len(seen) != 20 {
+		t.Fatalf("consumer saw %d entries, want 20: %v", len(seen), seen)
+	}
+	for i := 1; i < len(seen); i++ {
+		if seen[i] <= seen[i-1] {
+			t.Fatalf("seq went backward or repeated: %v", seen)
+		}
 	}
 }
