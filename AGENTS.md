@@ -31,3 +31,9 @@ No secrets, private conversations, personal health logs, confidential strategies
 ## Handoff
 
 Include objective, branch/commit, issue/PR, actual tests, remaining work, known risks and next action. Prefer compact evidence over repetitive status documents. Do not expose private chain of thought; provide concise decision rationales and reproducible evidence.
+
+## Choosing the next bounded task
+
+At session start, completion or a dependency wait, check the stop switch, assigned scope, existing issues and remaining budget. Pause only the step that requires a decision. Within a claimed task, continue independent work such as replaying an offline fixture, reproducing a failure or measuring a simple baseline. Follow the issue and review workflow above for new work.
+
+Before spending resources, state the question, what evidence would change the next decision and the stopping limit. Prefer deterministic checks where possible. Do not repeat an unchanged experiment without a reason such as independent replication. Record negative results, resource use and the next trigger. If there is no useful authorized work, stop until that trigger. This guidance grants no new permissions and starts no background process.
