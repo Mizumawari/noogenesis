@@ -21,7 +21,7 @@ Biology is a source of design hypotheses, not the target architecture. Noogenesi
 - [Device registry](docs/DEVICE-REGISTRY.md)
 - [Agent instructions](AGENTS.md)
 - [Contribution and safety policy](CONTRIBUTING.md)
-- [日本語概要](docs/JA.md)
+- [日本語概要](docs/JA.md)、[1枚まとめ](docs/OVERVIEW-JA.md)
 
 ## Quick start
 
