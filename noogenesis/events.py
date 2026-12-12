@@ -16,6 +16,11 @@ SCHEMA_VERSION = 1
 SENSITIVITY_LEVELS = ("public", "internal", "restricted")
 
 
+def _require_finite(name: str, value: float) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number: {value!r}")
+
+
 @dataclass(frozen=True)
 class Event:
     """A versioned observation (see docs/ARCHITECTURE.md, Minimal interface)."""
@@ -44,8 +49,7 @@ class Event:
             v = getattr(self, name)
             if v is None and name in ("ingested_at", "ttl"):
                 continue
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-                raise ValueError(f"{name} must be a finite number: {v!r}")
+            _require_finite(name, v)
         if not isinstance(self.tags, tuple) or not all(isinstance(t, str) for t in self.tags):
             raise ValueError("tags must be a list of strings")
         if not 0.0 <= self.confidence <= 1.0:
@@ -127,6 +131,7 @@ class Deduplicator:
     PRUNE_EVERY = 1024
 
     def __init__(self, window: float) -> None:
+        _require_finite("window", window)
         if window <= 0:
             raise ValueError("window must be positive")
         self.window = window
@@ -170,11 +175,11 @@ class MissingDataDetector:
                  expected: Iterable[tuple] = (), start: float = 0.0) -> None:
         for name, v in (("expected_interval", expected_interval), ("tolerance", tolerance),
                         ("start", start)):
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-                raise ValueError(f"{name} must be a finite number")
+            _require_finite(name, v)
         if expected_interval <= 0 or tolerance <= 1:
             raise ValueError("expected_interval > 0 and tolerance > 1 required")
         self.limit = expected_interval * tolerance
+        _require_finite("limit", self.limit)
         self._last_seen: dict[tuple[str, str], float] = {}
         self._sens: dict[tuple[str, str], str] = {}
         self._open_gap: set[tuple[str, str]] = set()
@@ -188,6 +193,7 @@ class MissingDataDetector:
         """Register a stream that must start by ``start + limit``. Give the
         stream's classification so a gap on a restricted stream is itself
         restricted (its identity appears in the gap event)."""
+        _require_finite("start", start)
         if sensitivity not in SENSITIVITY_LEVELS:
             raise ValueError(f"unknown sensitivity: {sensitivity}")
         key = (source, entity)
@@ -207,6 +213,7 @@ class MissingDataDetector:
 
     def tick(self, now: float) -> list[Event]:
         """Check all known streams at ``now``; emit one event per new gap."""
+        _require_finite("now", now)
         out = []
         for key, last in sorted(self._last_seen.items()):
             if key not in self._open_gap and now - last > self.limit:
