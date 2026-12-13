@@ -247,8 +247,10 @@ class Registry:
         target = os.path.abspath(os.path.join(base, mod_file))
         if os.path.dirname(target) != base or not target.endswith(".py") or not cls.isidentifier():
             raise ValueError("factory must be 'file.py:Class' in the same directory")
+        import hashlib
+        tag = hashlib.sha256(target.encode()).hexdigest()[:10]
         spec = importlib.util.spec_from_file_location(
-            f"noogenesis_local_{os.path.basename(target)[:-3]}", target)
+            f"noogenesis_local_{os.path.basename(target)[:-3]}_{tag}", target)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return self.register(d["manifest"], getattr(mod, cls))

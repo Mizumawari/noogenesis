@@ -2,7 +2,9 @@
 Description=Noogenesis resident VPS devices (observe and advise only)
 After=local-fs.target
 StartLimitIntervalSec=300
-StartLimitBurst=5
+# Bounded 60s sessions + 10s RestartSec normally start ~5 times per 300s;
+# keep margin for transient restarts while still stopping tight crash loops.
+StartLimitBurst=15
 
 [Service]
 Type=simple

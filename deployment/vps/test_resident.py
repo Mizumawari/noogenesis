@@ -24,3 +24,12 @@ class Probes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg={"min_free_bytes":10**30,"min_available_kib":0}
             self.assertTrue(any(e["entity"]=="disk" and e["type"]=="major_anomaly" for e in resident.observations(cfg,Path(tmp))))
+    def test_json_field_probe_catches_stale_last_success(self):
+        import json, time
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"mdf_health.json"
+            p.write_text(json.dumps({"ok":False,"last_success":"2026-01-01T00:00:00+00:00"}))
+            cfg={"paths":[{"id":"mdf","path":str(p),"max_age_seconds":60,"field":"last_success"}],"min_free_bytes":0,"min_available_kib":0}
+            self.assertTrue(any(e["entity"]=="mdf" and e["type"]=="major_anomaly" for e in resident.observations(cfg,Path(tmp))))
+            p.write_text(json.dumps({"ok":True,"last_success":time.time()}))
+            self.assertTrue(any(e["entity"]=="mdf" and e["type"]=="heartbeat" for e in resident.observations(cfg,Path(tmp))))

@@ -355,6 +355,65 @@ class TwoAgentsAndGrowth(Base):
         rep = C.conformance(reg, ref, fixture=fixture)
         self.assertTrue(rep["passed"], rep["failures"])
 
+    def test_colliding_component_filenames_do_not_brick_workspace(self):
+        self.init("bob", "review-p2.json")
+        src_py = open(os.path.join(EX, "components", "note_review.py")).read()
+        d1, d2 = os.path.join(self.tmp, "c1"), os.path.join(self.tmp, "c2")
+        os.makedirs(d1)
+        os.makedirs(d2)
+        for idx, (d, name, pad) in enumerate(((d1, "comp-one", "# one\n"), (d2, "comp-two", "# two\n"))):
+            with open(os.path.join(d, "plugin.py"), "w") as f:
+                f.write(src_py + pad)
+            man = json.loads(open(os.path.join(EX, "components", "note_review.json")).read())
+            man["manifest"]["name"] = name
+            man["factory"] = "plugin.py:NoteReviewer"
+            with open(os.path.join(d, "component.json"), "w") as f:
+                json.dump(man, f)
+        A.register_component(self.tmp, "bob", os.path.join(d1, "component.json"))
+        A.register_component(self.tmp, "bob", os.path.join(d2, "component.json"))
+        # Both registered components must coexist without corrupting hashes
+        st = self.ro("bob", lambda rt: rt.status())
+        self.assertEqual(st["agent_id"], "bob")
+
+    def test_selector_work_overrun_is_enforced_and_compact_prunes_closed(self):
+        self.init("bob", "review-p2.json")
+        d = os.path.join(self.tmp, "bad_sel")
+        os.makedirs(d)
+        with open(os.path.join(d, "sel.py"), "w") as f:
+            f.write(
+                "class OverrunSelector:\n"
+                "    def __init__(self, cfg, ident): pass\n"
+                "    def select(self, ps, b, t): return ps[:b]\n"
+                "    def last_work(self): return 999999\n"
+                "    def observe(self, p, o): pass\n"
+                "    def state(self): return {}\n"
+                "    def load(self, s): pass\n"
+            )
+        man = {
+            "manifest": {
+                "schema": 2, "name": "bad-sel", "version": "0.1.0", "role": "selector",
+                "consumes": [], "capabilities": ["deterministic"], "config": {},
+                "max_work_per_tick": 10, "state": "none", "side_effects": "none"
+            },
+            "factory": "sel.py:OverrunSelector"
+        }
+        jpath = os.path.join(d, "bad_sel.json")
+        with open(jpath, "w") as f:
+            json.dump(man, f)
+        A.register_component(self.tmp, "bob", jpath)
+        A.component_change(self.tmp, "bob", "add", "sel", "bad-sel@0.1.0", {})
+        self.tx("bob", lambda rt: rt.ingest(items()))
+        acct = self.tx("bob", lambda rt: rt.tick())
+        self.assertIn("sel", acct["errors"])
+        self.assertEqual(self.ro("bob", lambda rt: rt.st["components"]["sel"]["status"]["overruns"]), 1)
+        # Close proposals and verify compact drops terminal ones while preserving open ones
+        open_b = self.ro("bob", lambda rt: [p["id"] for p in rt.list_proposals()])
+        self.assertTrue(open_b)
+        self.tx("bob", lambda rt: rt.submit(self.signed("bob", [outcome(open_b[0], disposition="inconclusive")]),
+                                            self.key("bob")))
+        comp_rep = self.tx("bob", lambda rt: rt.compact(keep_proposals=0, keep_evidence=1))
+        self.assertEqual(comp_rep["dropped_proposals"], 1)
+
 
 class CrashRestart(Base):
     """Real SIGKILL at commit boundaries of tick and submit; rerun converges."""

@@ -15,6 +15,14 @@ def event(kind, entity, evidence, magnitude=1):
                 type=kind,entity=entity,evidence_ref=evidence,magnitude=magnitude,
                 confidence=1,sensitivity="internal",tags=["health"])
 
+def _parse_ts(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if isinstance(value, str):
+        from datetime import datetime
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    raise ValueError("not a timestamp")
+
 def observations(cfg, root):
     yield event("heartbeat","resident-host","local probe")
     free=shutil.disk_usage(root).free
@@ -30,12 +38,19 @@ def observations(cfg, root):
         yield event("major_anomaly","memory","probe unavailable")
     for probe in cfg.get("paths",[]):
         entity=probe["id"]
+        field=probe.get("field")
         try:
-            age=time.time()-Path(probe["path"]).stat().st_mtime
+            p=Path(probe["path"])
+            if field is None:
+                age=time.time()-p.stat().st_mtime
+                note="fresh file mtime; not semantic verification"
+            else:
+                age=time.time()-_parse_ts(json.loads(p.read_text()).get(field))
+                note=f"fresh json field {field}"
             if 0<=age<=probe["max_age_seconds"]:
-                yield event("heartbeat",entity,"fresh file mtime; not semantic verification")
+                yield event("heartbeat",entity,note)
                 continue
-        except OSError:
+        except (OSError,ValueError,TypeError,AttributeError):
             pass
         yield event("major_anomaly",entity,"missing or stale probe file")
 
@@ -50,7 +65,9 @@ def run(args):
     if len(set(ids))!=len(ids) or set(ids)&{"resident-host","disk","memory"}:
         raise ValueError("duplicate/reserved probe id")
     for p in paths:
-        if not isinstance(p["id"],str) or not p["id"] or not Path(p["path"]).is_absolute() or not 1<=p["max_age_seconds"]<=86400:
+        if (not isinstance(p["id"],str) or not p["id"] or not Path(p["path"]).is_absolute()
+                or not 1<=p["max_age_seconds"]<=86400
+                or ("field" in p and (not isinstance(p["field"],str) or not p["field"]))):
             raise ValueError("invalid probe")
     # Stop rather than silently delete history. Operator must inspect/compact.
     if sum(p.stat().st_size for p in root.rglob("*") if p.is_file())>64*2**20:
@@ -87,7 +104,18 @@ def run(args):
             health=root/"health.next.json"
             report=json.loads(health.read_text())
             os.replace(health,root/"health.json")
-            if report.get("report",{}).get("outbox",{}).get("rejected",0) or report.get("report",{}).get("outbox",{}).get("conflicts",0):
+            outbox_rep=report.get("report",{}).get("outbox",{})
+            degraded=bool(outbox_rep.get("rejected",0) or outbox_rep.get("conflicts",0))
+            if getattr(args,"public_health",None) is not None:
+                now_iso=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
+                pub={"schema":1,"service":"noogenesis-resident","ok":not degraded,
+                     "last_success":now_iso if not degraded else None,"checked_at":now_iso}
+                pub_tmp=args.public_health.with_name(args.public_health.name+".tmp")
+                args.public_health.parent.mkdir(parents=True,exist_ok=True)
+                pub_tmp.write_text(json.dumps(pub))
+                os.chmod(pub_tmp,0o644)
+                os.replace(pub_tmp,args.public_health)
+            if degraded:
                 raise RuntimeError("outbox rejection/conflict; inspect health")
         finally:
             if child.poll() is None:
@@ -101,6 +129,7 @@ def main():
     p.add_argument("--config",type=Path,required=True)
     p.add_argument("--probes",type=Path,required=True)
     p.add_argument("--state",type=Path,required=True)
+    p.add_argument("--public-health",type=Path,default=None)
     return run(p.parse_args())
 if __name__=="__main__":
     sys.exit(main())

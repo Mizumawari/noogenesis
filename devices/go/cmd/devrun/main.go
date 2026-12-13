@@ -368,7 +368,11 @@ func (h *host) appendOutbox() (persist.AppendResult, error) {
 		return persist.AppendResult{}, fmt.Errorf("outbox: %w", err)
 	}
 	defer unlock()
-	return h.outbox.Append(h.pending, h.cursor.LastArrival)
+	now := h.cursor.LastArrival
+	if h.f.live && h.cursor.WallLastTick > now {
+		now = h.cursor.WallLastTick
+	}
+	return h.outbox.Append(h.pending, now)
 }
 
 // commit appends pending escalations to the outbox, then writes a new
@@ -623,6 +627,11 @@ func (h *host) live(in io.Reader, w *bufio.Writer, enc *json.Encoder, writeErr *
 				return err
 			}
 			h.cursor.WallLastTick = ts
+			if len(h.pending) > 0 {
+				if err := h.commit(); err != nil {
+					return err
+				}
+			}
 		}
 	}
 }
