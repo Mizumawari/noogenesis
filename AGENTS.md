@@ -34,6 +34,12 @@ Include objective, branch/commit, issue/PR, actual tests, remaining work, known 
 
 ## Choosing the next bounded task
 
+Owner's startup instruction (2026-12-13, verbatim):
+
+> 起動時に担当・停止指示・利用枠・前回からの差分を確認してください。次の判断を変えられる作業があれば、既存の権限内で実装・検証まで進めてください。待つのは依存する工程だけにし、ほかに有益な作業がなければ再開条件を残して休止してください。枠を使い切るための作業や同じ報告の再提出は不要です。結果は根拠・変わった判断・未確認点・次の一手に絞ってください。
+
+In short: at start, check your assignment, stop orders, usage budget and what changed since your last session; report only evidence, changed decisions, unverified points and the next step.
+
 At session start, completion or a dependency wait, check the stop switch, assigned scope, existing issues and remaining budget. Pause only the step that requires a decision. Within a claimed task, continue independent work such as replaying an offline fixture, reproducing a failure or measuring a simple baseline. Follow the issue and review workflow above for new work.
 
 Before spending resources, state the question, what evidence would change the next decision and the stopping limit. Prefer deterministic checks where possible. Do not repeat an unchanged experiment without a reason such as independent replication. Record negative results, resource use and the next trigger. If there is no useful authorized work, stop until that trigger. This guidance grants no new permissions and starts no background process.
