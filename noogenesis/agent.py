@@ -443,20 +443,24 @@ class Runtime:
                 cst["last_error"] = f"tick {t}: {type(e).__name__}: {e}"
                 acct["errors"].append(cid)
                 continue
-            cst["last_work"] = work
+            # Only a plain int is JSON-safe state; anything else is malformed
+            # and must not be stored (it would fail the state commit).
+            cst["last_work"] = work if type(work) is int else 0
+            if type(work) is int and work > 0:
+                acct["work"] += work   # charge even discarded overruns
             if (not isinstance(sel, list) or type(work) is not int or work < 0
                     or work > m.max_work_per_tick):
                 cst["overruns"] += 1
                 cst["last_error"] = f"tick {t}: overrun or malformed output; discarded"
                 acct["errors"].append(cid)
                 continue
-            ids = [p["id"] for p in sel if isinstance(p, dict) and "id" in p]
+            ids = [p["id"] for p in sel
+                   if isinstance(p, dict) and isinstance(p.get("id"), str)]
             if (len(ids) != len(sel) or len(set(ids)) != len(ids)
                     or not set(ids) <= {p["id"] for p in chosen}):
                 cst["last_error"] = f"tick {t}: ValueError: selector must return a subset of its input"
                 acct["errors"].append(cid)
                 continue
-            acct["work"] += work
             chosen = [p for p in chosen if p["id"] in set(ids)]
             chosen.sort(key=lambda p: ids.index(p["id"]))
             cst["last_ok_tick"] = t
@@ -581,10 +585,17 @@ class Runtime:
 
     def compact(self, keep_proposals: int = 200, keep_evidence: int | None = None) -> dict:
         """Bound state size by pruning oldest closed/expired proposals (and optionally
-        oldest unreferenced evidence). Pending/claimed proposals are never dropped."""
+        oldest unreferenced evidence). Pending/claimed proposals are never dropped.
+
+        A pre-compaction snapshot is taken first (same mechanism as component
+        changes), so the pruned records stay auditable and rollback --to that
+        generation restores them. Evidence referenced by a kept proposal, by a
+        kept proposal's outcome, or transitively through evidence provenance
+        is never dropped, even if that keeps more than keep_evidence."""
         C._int(keep_proposals, "keep_proposals", 0, 1_000_000)
         if keep_evidence is not None:
             C._int(keep_evidence, "keep_evidence", 0, 1_000_000)
+        _snapshot(self.ws, self.st)
         props = self.st["proposals"]
         terminal = sorted(
             (p["created_tick"], pid) for pid, p in props.items()
@@ -594,19 +605,36 @@ class Runtime:
         for pid in drop_pids:
             props.pop(pid, None)
             self.st["outcomes"].pop(pid, None)
+        if (self.st["status"].get("last_outcome") or {}).get("proposal_id") in drop_pids:
+            self.st["status"]["last_outcome"] = None
         dropped_ev = 0
         if keep_evidence is not None and len(self.st["evidence"]) > keep_evidence:
+            ev = self.st["evidence"]
+            # Pin the provenance closure of everything kept: proposal
+            # provenance, outcome evidence_refs that name local evidence,
+            # and evidence->evidence provenance transitively.
             pinned = {eid for p in props.values() for eid in p.get("provenance", ())}
-            candidates = [
-                eid for eid, rec in sorted(self.st["evidence"].items(), key=lambda x: x[1]["seq"])
-                if eid not in pinned
-            ]
-            need = len(self.st["evidence"]) - keep_evidence
-            for eid in candidates[:max(need, 0)]:
-                self.st["evidence"].pop(eid, None)
-                dropped_ev += 1
+            pinned |= {p["outcome"]["evidence_ref"] for p in props.values()
+                       if isinstance(p.get("outcome"), dict)
+                       and p["outcome"].get("evidence_ref") in ev}
+            by_seq = [eid for eid, _ in sorted(ev.items(), key=lambda x: x[1]["seq"])]
+            # Newest unpinned evidence fills the remaining budget; its own
+            # provenance closure is then pinned too (integrity over bound).
+            room = max(keep_evidence - len(pinned & set(ev)), 0)
+            keep = set(pinned) | set([e for e in by_seq if e not in pinned][-room:] if room else [])
+            stack = [e for e in keep if e in ev]
+            while stack:
+                for eid in ev[stack.pop()].get("provenance", ()):
+                    if eid in ev and eid not in keep:
+                        keep.add(eid)
+                        stack.append(eid)
+            for eid in by_seq:
+                if eid not in keep:
+                    ev.pop(eid, None)
+                    dropped_ev += 1
         return {"dropped_proposals": len(drop_pids), "kept_proposals": len(props),
-                "dropped_evidence": dropped_ev, "kept_evidence": len(self.st["evidence"])}
+                "dropped_evidence": dropped_ev, "kept_evidence": len(self.st["evidence"]),
+                "snapshot": self.st["generation"]}
 
     def status(self) -> dict:
         props = self.st["proposals"].values()

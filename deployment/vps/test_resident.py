@@ -33,3 +33,11 @@ class Probes(unittest.TestCase):
             self.assertTrue(any(e["entity"]=="mdf" and e["type"]=="major_anomaly" for e in resident.observations(cfg,Path(tmp))))
             p.write_text(json.dumps({"ok":True,"last_success":time.time()}))
             self.assertTrue(any(e["entity"]=="mdf" and e["type"]=="heartbeat" for e in resident.observations(cfg,Path(tmp))))
+
+    def test_json_field_probe_huge_int_is_anomaly_not_crash(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"health.json"
+            p.write_text('{"last_success": 1' + '0'*400 + '}')
+            cfg={"paths":[{"id":"mdf","path":str(p),"max_age_seconds":60,"field":"last_success"}],"min_free_bytes":0,"min_available_kib":0}
+            self.assertTrue(any(e["entity"]=="mdf" and e["type"]=="major_anomaly" for e in resident.observations(cfg,Path(tmp))))

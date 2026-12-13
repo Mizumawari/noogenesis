@@ -379,6 +379,22 @@ func (h *host) appendOutbox() (persist.AppendResult, error) {
 // generation (states + cursor) and makes it current.
 func (h *host) commit() error {
 	if h.f.state == "" {
+		// No generation to write, but a configured outbox must still
+		// receive pending escalations instead of silently dropping them.
+		if h.outbox != nil && len(h.pending) > 0 {
+			if err := h.flush(); err != nil {
+				return err
+			}
+			res, err := h.appendOutbox()
+			if err != nil {
+				return err
+			}
+			h.report.Outbox.Added += res.Added
+			h.report.Outbox.Duplicates += res.Duplicates
+			h.report.Outbox.Conflicts += res.Conflicts
+			h.report.Outbox.Rejected += res.Rejected
+			h.pending = nil
+		}
 		return nil
 	}
 	states, err := h.rt.SnapshotAll()

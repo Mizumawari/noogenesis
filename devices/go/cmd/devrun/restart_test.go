@@ -541,3 +541,20 @@ func TestLiveSilentTickCommitsEscalations(t *testing.T) {
 		t.Fatalf("live devrun failed: %v", err)
 	}
 }
+
+// -outbox without -state: escalations must still reach the durable outbox.
+func TestOutboxWithoutStateStillAppends(t *testing.T) {
+	f := base(t, restartCfg)
+	f.outbox = filepath.Join(t.TempDir(), "esc.jsonl")
+	if _, err := runOut(t, f, stream(false)); err != nil {
+		t.Fatal(err)
+	}
+	ob := persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks"}
+	live, exp, err := ob.Pending(1_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(live)+len(exp) == 0 {
+		t.Fatal("escalations were dropped with -outbox but no -state")
+	}
+}

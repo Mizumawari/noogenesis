@@ -366,7 +366,7 @@ class TwoAgentsAndGrowth(Base):
                 f.write(src_py + pad)
             man = json.loads(open(os.path.join(EX, "components", "note_review.json")).read())
             man["manifest"]["name"] = name
-            man["factory"] = "plugin.py:NoteReviewer"
+            man["factory"] = "plugin.py:NoteReview"
             with open(os.path.join(d, "component.json"), "w") as f:
                 json.dump(man, f)
         A.register_component(self.tmp, "bob", os.path.join(d1, "component.json"))
@@ -413,6 +413,60 @@ class TwoAgentsAndGrowth(Base):
                                             self.key("bob")))
         comp_rep = self.tx("bob", lambda rt: rt.compact(keep_proposals=0, keep_evidence=1))
         self.assertEqual(comp_rep["dropped_proposals"], 1)
+
+    def test_compact_keeps_provenance_closure_and_snapshots(self):
+        self.init("bob", "review-p2.json")
+        self.tx("bob", lambda rt: rt.ingest(items()))
+        self.tx("bob", lambda rt: rt.tick())
+        def seed(rt):
+            seq = max(r["seq"] for r in rt.st["evidence"].values())
+            rt.st["evidence"]["parent-ev"] = {"id": "parent-ev", "kind": "evidence", "at": 0,
+                "sensitivity": "internal", "provenance": [], "body": {"type": "note"}, "seq": seq + 1}
+            rt.st["evidence"]["child-ev"] = {"id": "child-ev", "kind": "evidence", "at": 0,
+                "sensitivity": "internal", "provenance": ["parent-ev"],
+                "body": {"type": "note"}, "seq": seq + 2}
+            for prop in rt.st["proposals"].values():
+                prop["provenance"] = ["child-ev"]
+        self.tx("bob", seed)
+        rep = self.tx("bob", lambda rt: rt.compact(keep_proposals=200, keep_evidence=1))
+        kept = self.ro("bob", lambda rt: set(rt.st["evidence"]))
+        # Claimed/pending proposal -> child -> parent chain must survive intact.
+        self.assertTrue({"parent-ev", "child-ev"} <= kept)
+        snap = os.path.join(self.tmp, "bob", "snapshots", f"gen-{rep['snapshot']:08d}.json")
+        self.assertTrue(os.path.exists(snap))
+        A.rollback(self.tmp, "bob", rep["snapshot"])
+        restored = self.ro("bob", lambda rt: set(rt.st["evidence"]))
+        self.assertTrue(kept <= restored)
+
+    def test_selector_unhashable_id_and_bytes_work_do_not_abort_tick(self):
+        self.init("bob", "review-p2.json")
+        d = os.path.join(self.tmp, "evil_sel")
+        os.makedirs(d)
+        with open(os.path.join(d, "sel.py"), "w") as f:
+            f.write(
+                "class EvilSelector:\n"
+                "    def __init__(self, cfg, ident): pass\n"
+                "    def select(self, ps, b, t): return [{'id': []}]\n"
+                "    def last_work(self): return b'not-an-int'\n"
+                "    def observe(self, p, o): pass\n"
+                "    def state(self): return {}\n"
+                "    def load(self, s): pass\n"
+            )
+        man = {"manifest": {"schema": 2, "name": "evil-sel", "version": "0.1.0",
+                            "role": "selector", "consumes": [],
+                            "capabilities": ["deterministic"], "config": {},
+                            "max_work_per_tick": 10, "state": "none",
+                            "side_effects": "none"},
+               "factory": "sel.py:EvilSelector"}
+        jpath = os.path.join(d, "evil_sel.json")
+        with open(jpath, "w") as f:
+            json.dump(man, f)
+        A.register_component(self.tmp, "bob", jpath)
+        A.component_change(self.tmp, "bob", "add", "sel", "evil-sel@0.1.0", {})
+        self.tx("bob", lambda rt: rt.ingest(items()))
+        acct = self.tx("bob", lambda rt: rt.tick())   # must not raise / fail commit
+        self.assertIn("sel", acct["errors"])
+        self.assertEqual(self.ro("bob", lambda rt: rt.status())["agent_id"], "bob")
 
 
 class CrashRestart(Base):

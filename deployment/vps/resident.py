@@ -50,7 +50,7 @@ def observations(cfg, root):
             if 0<=age<=probe["max_age_seconds"]:
                 yield event("heartbeat",entity,note)
                 continue
-        except (OSError,ValueError,TypeError,AttributeError):
+        except (OSError,ValueError,TypeError,AttributeError,OverflowError):
             pass
         yield event("major_anomaly",entity,"missing or stale probe file")
 
