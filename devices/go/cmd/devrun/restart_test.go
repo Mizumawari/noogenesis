@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -501,5 +502,59 @@ func TestConsumerAcksWhileProducerRuns(t *testing.T) {
 		if e.Key == live[0].Key {
 			t.Fatalf("acked key %s pending again", e.Key)
 		}
+	}
+}
+
+// Live mode: when input goes silent, watchdog escalations emitted on Tick()
+// must be committed to the durable outbox before stdin closes.
+func TestLiveSilentTickCommitsEscalations(t *testing.T) {
+	f := base(t, restartCfg)
+	f.state, f.outbox = t.TempDir(), filepath.Join(t.TempDir(), "esc.jsonl")
+	f.live, f.tick = true, 0.02
+	var mu sync.Mutex
+	cur := time.Unix(100, 0)
+	f.wallNow = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		cur = cur.Add(15 * time.Second)
+		return cur
+	}
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	done := make(chan error, 1)
+	go func() {
+		var out, errb bytes.Buffer
+		done <- run(f, pr, &out, &errb)
+	}()
+	ob := persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks"}
+	var found bool
+	for deadline := time.Now().Add(5 * time.Second); !found; {
+		if time.Now().After(deadline) {
+			t.Fatal("silent live tick escalation did not reach outbox before EOF")
+		}
+		time.Sleep(15 * time.Millisecond)
+		live, exp, _ := ob.Pending(1_000_000)
+		found = len(live)+len(exp) > 0
+	}
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("live devrun failed: %v", err)
+	}
+}
+
+// -outbox without -state: escalations must still reach the durable outbox.
+func TestOutboxWithoutStateStillAppends(t *testing.T) {
+	f := base(t, restartCfg)
+	f.outbox = filepath.Join(t.TempDir(), "esc.jsonl")
+	if _, err := runOut(t, f, stream(false)); err != nil {
+		t.Fatal(err)
+	}
+	ob := persist.Outbox{Path: f.outbox, AcksPath: f.outbox + ".acks"}
+	live, exp, err := ob.Pending(1_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(live)+len(exp) == 0 {
+		t.Fatal("escalations were dropped with -outbox but no -state")
 	}
 }

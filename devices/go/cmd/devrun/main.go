@@ -368,13 +368,33 @@ func (h *host) appendOutbox() (persist.AppendResult, error) {
 		return persist.AppendResult{}, fmt.Errorf("outbox: %w", err)
 	}
 	defer unlock()
-	return h.outbox.Append(h.pending, h.cursor.LastArrival)
+	now := h.cursor.LastArrival
+	if h.f.live && h.cursor.WallLastTick > now {
+		now = h.cursor.WallLastTick
+	}
+	return h.outbox.Append(h.pending, now)
 }
 
 // commit appends pending escalations to the outbox, then writes a new
 // generation (states + cursor) and makes it current.
 func (h *host) commit() error {
 	if h.f.state == "" {
+		// No generation to write, but a configured outbox must still
+		// receive pending escalations instead of silently dropping them.
+		if h.outbox != nil && len(h.pending) > 0 {
+			if err := h.flush(); err != nil {
+				return err
+			}
+			res, err := h.appendOutbox()
+			if err != nil {
+				return err
+			}
+			h.report.Outbox.Added += res.Added
+			h.report.Outbox.Duplicates += res.Duplicates
+			h.report.Outbox.Conflicts += res.Conflicts
+			h.report.Outbox.Rejected += res.Rejected
+			h.pending = nil
+		}
 		return nil
 	}
 	states, err := h.rt.SnapshotAll()
@@ -623,6 +643,11 @@ func (h *host) live(in io.Reader, w *bufio.Writer, enc *json.Encoder, writeErr *
 				return err
 			}
 			h.cursor.WallLastTick = ts
+			if len(h.pending) > 0 {
+				if err := h.commit(); err != nil {
+					return err
+				}
+			}
 		}
 	}
 }

@@ -242,21 +242,44 @@ def init(root: str, agent_id: str, composition: dict, component_files: list[str]
         raise
 
 
+def _file_sha(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 def _copy_component(ws: Workspace, json_path: str) -> dict:
     with open(json_path, encoding="utf-8") as f:
         d = json.load(f)
+    if not isinstance(d, dict) or not isinstance(d.get("manifest"), dict):
+        raise AgentError("component file needs a manifest object")
+    m = C.validate_manifest(d["manifest"])
     py = d.get("factory", "").partition(":")[0]
-    src_py = os.path.join(os.path.dirname(os.path.abspath(json_path)), py)
-    if os.path.dirname(src_py) != os.path.dirname(os.path.abspath(json_path)):
-        raise AgentError("factory file must be next to the component json")
+    base_dir = os.path.dirname(os.path.abspath(json_path))
+    src_py = os.path.abspath(os.path.join(base_dir, py))
+    if os.path.dirname(src_py) != base_dir or not py.endswith(".py") or not os.path.isfile(src_py):
+        raise AgentError("factory file must be an existing .py next to the component json")
     jname, pname = os.path.basename(json_path), os.path.basename(src_py)
-    shutil.copyfile(json_path, ws.p("components", jname))
-    shutil.copyfile(src_py, ws.p("components", pname))
-    sha = {}
-    for n, name in (("json", jname), ("py", pname)):
-        with open(ws.p("components", name), "rb") as f:
-            sha[n] = hashlib.sha256(f.read()).hexdigest()
-    return {"json": jname, "py": pname, "json_sha256": sha["json"], "py_sha256": sha["py"]}
+    src_j_sha, src_p_sha = _file_sha(json_path), _file_sha(src_py)
+    rel_dir = ""
+    for name, want in ((jname, src_j_sha), (pname, src_p_sha)):
+        existing = ws.p("components", name)
+        if os.path.exists(existing) and _file_sha(existing) != want:
+            rel_dir = f"{m.name}-{m.version}"
+            break
+    dest_dir = ws.p("components", rel_dir) if rel_dir else ws.p("components")
+    for name, want in ((jname, src_j_sha), (pname, src_p_sha)):
+        existing = os.path.join(dest_dir, name)
+        if os.path.exists(existing) and _file_sha(existing) != want:
+            raise AgentError(f"component file already exists with different content: {name}")
+    os.makedirs(dest_dir, mode=0o700, exist_ok=True)
+    dst_j, dst_p = os.path.join(dest_dir, jname), os.path.join(dest_dir, pname)
+    if not os.path.exists(dst_j):
+        shutil.copyfile(json_path, dst_j)
+    if not os.path.exists(dst_p):
+        shutil.copyfile(src_py, dst_p)
+    rel_j = f"{rel_dir}/{jname}" if rel_dir else jname
+    rel_p = f"{rel_dir}/{pname}" if rel_dir else pname
+    return {"json": rel_j, "py": rel_p, "json_sha256": _file_sha(dst_j), "py_sha256": _file_sha(dst_p)}
 
 
 class Runtime:
@@ -411,21 +434,40 @@ class Runtime:
             self._suppress("backpressure")
         chosen = [p for _, p, _ in cands]
         for cid, obj, m in self.enabled("selector"):
+            cst = self.st["components"][cid]["status"]
             try:
                 pool = [copy.deepcopy(p) for p in chosen]
                 sel = obj.select(pool, max(room, 0), t)
-                ids = [p["id"] for p in sel]
-                if not isinstance(sel, list) or len(set(ids)) != len(ids) or \
-                        not set(ids) <= {p["id"] for p in chosen}:
-                    raise ValueError("selector must return a subset of its input")
-                chosen = [p for p in chosen if p["id"] in set(ids)]
-                chosen.sort(key=lambda p: ids.index(p["id"]))
-                self.st["components"][cid]["status"]["last_ok_tick"] = t
-                self.st["components"][cid]["status"]["last_work"] = obj.last_work()
-                acct["work"] += obj.last_work()
+                work = obj.last_work()
             except Exception as e:                     # noqa: BLE001
-                self.st["components"][cid]["status"]["last_error"] = f"tick {t}: {type(e).__name__}: {e}"
+                cst["last_error"] = f"tick {t}: {type(e).__name__}: {e}"
                 acct["errors"].append(cid)
+                continue
+            # Only a plain int is JSON-safe state; anything else is malformed
+            # and must not be stored (it would fail the state commit).
+            cst["last_work"] = work if type(work) is int else 0
+            if type(work) is int and work > 0:
+                acct["work"] += work   # charge even discarded overruns
+            if (not isinstance(sel, list) or type(work) is not int or work < 0
+                    or work > m.max_work_per_tick):
+                cst["overruns"] += 1
+                cst["last_error"] = f"tick {t}: overrun or malformed output; discarded"
+                acct["errors"].append(cid)
+                continue
+            ids = [p["id"] for p in sel
+                   if isinstance(p, dict) and isinstance(p.get("id"), str)]
+            if (len(ids) != len(sel) or len(set(ids)) != len(ids)
+                    or not set(ids) <= {p["id"] for p in chosen}):
+                cst["last_error"] = f"tick {t}: ValueError: selector must return a subset of its input"
+                acct["errors"].append(cid)
+                continue
+            chosen = [p for p in chosen if p["id"] in set(ids)]
+            chosen.sort(key=lambda p: ids.index(p["id"]))
+            cst["last_ok_tick"] = t
+        if acct["work"] > b["work_per_tick"] and chosen:
+            acct["errors"].append("runtime:work_per_tick_exceeded")
+            self._suppress("work_budget")
+            chosen = []
         chosen = chosen[:max(room, 0)]
         keep = {p["id"] for p in chosen}
         for cid, p, sens in cands:
@@ -540,6 +582,59 @@ class Runtime:
         self._route(p, {**o, "at": at})
         self.st["status"]["last_outcome"] = {"proposal_id": pid, "disposition": o["disposition"], "tick": at - 1}
         return "applied"
+
+    def compact(self, keep_proposals: int = 200, keep_evidence: int | None = None) -> dict:
+        """Bound state size by pruning oldest closed/expired proposals (and optionally
+        oldest unreferenced evidence). Pending/claimed proposals are never dropped.
+
+        A pre-compaction snapshot is taken first (same mechanism as component
+        changes), so the pruned records stay auditable and rollback --to that
+        generation restores them. Evidence referenced by a kept proposal, by a
+        kept proposal's outcome, or transitively through evidence provenance
+        is never dropped, even if that keeps more than keep_evidence."""
+        C._int(keep_proposals, "keep_proposals", 0, 1_000_000)
+        if keep_evidence is not None:
+            C._int(keep_evidence, "keep_evidence", 0, 1_000_000)
+        _snapshot(self.ws, self.st)
+        props = self.st["proposals"]
+        terminal = sorted(
+            (p["created_tick"], pid) for pid, p in props.items()
+            if p["status"] in ("closed", "expired")
+        )
+        drop_pids = [pid for _, pid in (terminal[:-keep_proposals] if keep_proposals else terminal)]
+        for pid in drop_pids:
+            props.pop(pid, None)
+            self.st["outcomes"].pop(pid, None)
+        if (self.st["status"].get("last_outcome") or {}).get("proposal_id") in drop_pids:
+            self.st["status"]["last_outcome"] = None
+        dropped_ev = 0
+        if keep_evidence is not None and len(self.st["evidence"]) > keep_evidence:
+            ev = self.st["evidence"]
+            # Pin the provenance closure of everything kept: proposal
+            # provenance, outcome evidence_refs that name local evidence,
+            # and evidence->evidence provenance transitively.
+            pinned = {eid for p in props.values() for eid in p.get("provenance", ())}
+            pinned |= {p["outcome"]["evidence_ref"] for p in props.values()
+                       if isinstance(p.get("outcome"), dict)
+                       and p["outcome"].get("evidence_ref") in ev}
+            by_seq = [eid for eid, _ in sorted(ev.items(), key=lambda x: x[1]["seq"])]
+            # Newest unpinned evidence fills the remaining budget; its own
+            # provenance closure is then pinned too (integrity over bound).
+            room = max(keep_evidence - len(pinned & set(ev)), 0)
+            keep = set(pinned) | set([e for e in by_seq if e not in pinned][-room:] if room else [])
+            stack = [e for e in keep if e in ev]
+            while stack:
+                for eid in ev[stack.pop()].get("provenance", ()):
+                    if eid in ev and eid not in keep:
+                        keep.add(eid)
+                        stack.append(eid)
+            for eid in by_seq:
+                if eid not in keep:
+                    ev.pop(eid, None)
+                    dropped_ev += 1
+        return {"dropped_proposals": len(drop_pids), "kept_proposals": len(props),
+                "dropped_evidence": dropped_ev, "kept_evidence": len(self.st["evidence"]),
+                "snapshot": self.st["generation"]}
 
     def status(self) -> dict:
         props = self.st["proposals"].values()
@@ -679,6 +774,9 @@ def rollback(root: str, agent: str, gen: int) -> dict:
 
 def register_component(root: str, agent: str, json_path: str) -> dict:
     def fn(rt: Runtime):
+        # Validate manifest/factory and ref uniqueness before writing to ws/components.
+        test_reg = rt.ws.registry(rt.st["registry_files"])
+        test_reg.register_file(json_path)
         entry = _copy_component(rt.ws, json_path)
         reg = rt.ws.registry(rt.st["registry_files"] + [entry])
         rt.st["registry_files"].append(entry)
@@ -712,7 +810,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="noogenesis.agent", description=__doc__.split("\n\n")[0])
     ap.add_argument("cmd", choices=["init", "check", "ingest", "tick", "proposals", "submit", "status",
                                     "component", "register-component", "snapshots", "rollback",
-                                    "export-composition", "sign"])
+                                    "export-composition", "compact", "sign"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--root", required=True)
     ap.add_argument("--agent", required=True)
@@ -725,6 +823,8 @@ def main(argv=None) -> int:
     ap.add_argument("--ref")
     ap.add_argument("--config", default="{}")
     ap.add_argument("--to", type=int)
+    ap.add_argument("--keep-proposals", type=int, default=200)
+    ap.add_argument("--keep-evidence", type=int, default=None)
     ap.add_argument("--instance-id", help="init only: reproduce or migrate an individual")
     a = ap.parse_args(argv)
     try:
@@ -766,6 +866,9 @@ def main(argv=None) -> int:
             out = rollback(a.root, a.agent, a.to)
         elif a.cmd == "export-composition":
             out = export_composition(a.root, a.agent)
+        elif a.cmd == "compact":
+            out = transact(a.root, a.agent, "compact",
+                           lambda rt: rt.compact(a.keep_proposals, a.keep_evidence))
         else:                                       # sign: local helper for the trusted host process
             key = Workspace(a.root, a.agent).key()
             out = [{"outcome": o, "mac": sign_outcome(key, o)} for o in _read_jsonl(a.args[0])]
