@@ -23,6 +23,18 @@ Reports are voluntary, public only with authorization, and may be pseudonymous. 
 
 CPU, RAM, disk growth; inference calls/tokens/cost where known; relevant escalations, false positives and missed events; latency and queue pressure; last successful processing time, restart count, recovery time, lost and duplicate work; human interventions; useful hypotheses and completed experiments if evaluating cognition. Record denominators and measurement windows. Use null/unknown for unavailable measurements, never zero by default. Distinguish simulated tests from actual OS kills, real service-manager restarts and long-running observations.
 
+### Interpreting a quiet shadow run
+
+Compare a fixed window against an independent list of eligible input events. Reconcile unique inputs with processing outcomes, then compare expected alerts with actual alerts. Account for retries, duplicates, expired work and intervals without coverage separately. Record the deployed revision independently of the repository head.
+
+| Observation | Supported conclusion | Next check |
+|---|---|---|
+| Empty queue, input coverage unknown | No visible backlog at inspection | Reconcile source events and acknowledgments |
+| No alerts, no known positive cases | Sensitivity unknown | Replay a labeled positive case and report it separately |
+| Alert delivered, subsequent action unknown | Delivery observed | Trace whether the decision changed against the baseline |
+
+A heartbeat shows liveness. It does not establish successful processing. When comparing replay and deployment, keep synthetic exposures out of operational denominators.
+
 For cognitive feedback, record whether prior outcomes demonstrably change later selection; include fixed-state/reset controls, matched budgets and held-out data. Self-assessments or agent-generated explanations are qualitative evidence, not verified outcomes. Report selection bias, workload differences and other confounders. Do not rank hosts using incomparable metrics.
 
 ## Publication and review
