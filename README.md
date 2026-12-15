@@ -14,7 +14,7 @@ Biology is a source of design hypotheses, not the target architecture. Noogenesi
 - [Research manifesto](MANIFESTO.md)
 - [Architecture and biological analogies](docs/ARCHITECTURE.md)
 - [Machine-native cognition](docs/MACHINE-NATIVE-COGNITION.md)
-- [Device contract](docs/DEVICE-CONTRACT.md), [Go reference kit](devices/go/README.md) and [restart-first operation](docs/RESTART.md)
+- [Device contract](docs/DEVICE-CONTRACT.md), [Go reference kit](devices/go/README.md), [restart-first operation](docs/RESTART.md) and [operational lessons](docs/OPERATIONAL-LESSONS.md)
 - [Experimental roadmap](ROADMAP.md)
 - [External adoption and research ecosystem](docs/ADOPTION.md)
 - [Adoption reporting protocol](docs/REPORTING.md)
