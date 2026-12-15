@@ -167,6 +167,39 @@ class Conformance(unittest.TestCase):
         self.assertTrue(rep["passed"], rep["failures"])
         self.assertNotIn("learns_from_outcomes", rep["optional"])
 
+    def test_register_file_validates_manifest_before_executing_module(self):
+        import json, os, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "executed.txt")
+            with open(os.path.join(d, "side_effect.py"), "w") as f:
+                f.write(f"open({marker!r}, 'w').write('ran')\nclass Dummy: pass\n")
+            bad = {"manifest": {"name": "BAD NAME"}, "factory": "side_effect.py:Dummy"}
+            jpath = os.path.join(d, "bad.json")
+            with open(jpath, "w") as f:
+                json.dump(bad, f)
+            reg = C.Registry(builtins=False)
+            with self.assertRaises(ValueError):
+                reg.register_file(jpath)
+            self.assertFalse(os.path.exists(marker), "module executed despite invalid manifest")
+
+    def test_register_file_rejects_symlink_escape(self):
+        import json, os, tempfile
+        with tempfile.TemporaryDirectory() as outer, tempfile.TemporaryDirectory() as inner:
+            outside = os.path.join(outer, "outside.py")
+            with open(outside, "w") as f:
+                f.write("class Outside: pass\n")
+            link = os.path.join(inner, "link.py")
+            os.symlink(outside, link)
+            man = {"manifest": {"name": "sym-test", "version": "0.1.0", "role": "selector",
+                                "accepts": [], "guarantees": [], "config_schema": {}, "max_work_per_tick": 1},
+                   "factory": "link.py:Outside"}
+            jpath = os.path.join(inner, "sym.json")
+            with open(jpath, "w") as f:
+                json.dump(man, f)
+            reg = C.Registry(builtins=False)
+            with self.assertRaises(ValueError):
+                reg.register_file(jpath)
+
 
 if __name__ == "__main__":
     unittest.main()

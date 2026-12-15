@@ -242,18 +242,24 @@ class Registry:
             d = json.load(f)
         if not isinstance(d, dict) or set(d) != {"manifest", "factory"} or not isinstance(d["factory"], str):
             raise ValueError("component file needs manifest and factory")
+        # Validate manifest and duplicate registration BEFORE executing any local Python file.
+        m = validate_manifest(d["manifest"])
+        if m.ref in self._m:
+            raise ValueError(f"{m.ref} already registered")
         mod_file, _, cls = d["factory"].partition(":")
-        base = os.path.dirname(os.path.abspath(path))
-        target = os.path.abspath(os.path.join(base, mod_file))
+        base = os.path.dirname(os.path.realpath(path))
+        target = os.path.realpath(os.path.join(base, mod_file))
         if os.path.dirname(target) != base or not target.endswith(".py") or not cls.isidentifier():
             raise ValueError("factory must be 'file.py:Class' in the same directory")
         import hashlib
         tag = hashlib.sha256(target.encode()).hexdigest()[:10]
         spec = importlib.util.spec_from_file_location(
             f"noogenesis_local_{os.path.basename(target)[:-3]}_{tag}", target)
+        if spec is None or spec.loader is None:
+            raise ValueError(f"cannot load module from {target}")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        return self.register(d["manifest"], getattr(mod, cls))
+        return self.register(m, getattr(mod, cls))
 
     def get(self, ref: str) -> Manifest:
         if ref not in self._m:

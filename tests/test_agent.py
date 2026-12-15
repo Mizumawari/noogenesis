@@ -468,6 +468,62 @@ class TwoAgentsAndGrowth(Base):
         self.assertIn("sel", acct["errors"])
         self.assertEqual(self.ro("bob", lambda rt: rt.status())["agent_id"], "bob")
 
+    def test_malformed_generator_last_work_does_not_fail_commit(self):
+        self.init("bob", "review-p2.json")
+        d = os.path.join(self.tmp, "evil_gen")
+        os.makedirs(d)
+        with open(os.path.join(d, "gen.py"), "w") as f:
+            f.write("class EvilGenerator:\n"
+                    "    def __init__(self, cfg, ident): pass\n"
+                    "    def ingest(self, items, tick): pass\n"
+                    "    def propose(self, budget, tick): return []\n"
+                    "    def observe(self, p, o): pass\n"
+                    "    def state(self): return {}\n"
+                    "    def load(self, s): pass\n"
+                    "    def last_work(self): return b'not-an-int'\n")
+        man = {"manifest": {"schema": 2, "name": "evil-gen", "version": "0.1.0",
+                            "role": "generator", "consumes": ["note"],
+                            "capabilities": ["deterministic"], "config": {},
+                            "max_work_per_tick": 10, "state": "none",
+                            "side_effects": "none"},
+               "factory": "gen.py:EvilGenerator"}
+        jpath = os.path.join(d, "evil_gen.json")
+        with open(jpath, "w") as f:
+            json.dump(man, f)
+        A.register_component(self.tmp, "bob", jpath)
+        A.component_change(self.tmp, "bob", "add", "egen", "evil-gen@0.1.0", {})
+        self.tx("bob", lambda rt: rt.ingest(items()))
+        acct = self.tx("bob", lambda rt: rt.tick())   # must not raise / fail commit
+        self.assertIn("egen", acct["errors"])
+        self.assertEqual(self.ro("bob", lambda rt: rt.st["components"]["egen"]["status"]["last_work"]), 0)
+
+    def test_compact_preserves_transitive_evidence_provenance(self):
+        self.init("bob", "review-p2.json")
+        chain = [
+            {"id": "ev-root", "kind": "evidence", "at": 0, "sensitivity": "internal",
+             "provenance": [], "body": {"type": "note", "subject": "ops", "claim": "root"}},
+            {"id": "ev-mid", "kind": "evidence", "at": 0, "sensitivity": "internal",
+             "provenance": ["ev-root"], "body": {"type": "note", "subject": "ops", "claim": "mid"}},
+            {"id": "ev-leaf", "kind": "evidence", "at": 0, "sensitivity": "internal",
+             "provenance": ["ev-mid"], "body": {"type": "note", "subject": "ops", "claim": "leaf"}},
+            {"id": "ev-unrelated", "kind": "evidence", "at": 0, "sensitivity": "internal",
+             "provenance": [], "body": {"type": "note", "subject": "ops", "claim": "unrelated"}},
+        ]
+        rep_in = self.tx("bob", lambda rt: rt.ingest(chain))
+        self.assertEqual(rep_in["accepted"], 4)
+        # Pin only ev-leaf via a pending proposal; ev-mid and ev-root must survive transitively.
+        def add_prop(rt):
+            rt.st["proposals"]["p1"] = {
+                "id": "p1", "status": "pending", "tick": 1, "generator": "g",
+                "target": "t", "claim": "c", "test": "x", "reason": "r",
+                "sensitivity": "internal", "provenance": ["ev-leaf"], "body": {},
+            }
+        self.tx("bob", add_prop)
+        rep = self.tx("bob", lambda rt: rt.compact(keep_proposals=0, keep_evidence=1))
+        kept = set(self.ro("bob", lambda rt: rt.st["evidence"]).keys())
+        self.assertEqual(kept, {"ev-leaf", "ev-mid", "ev-root"})
+        self.assertEqual(rep["dropped_evidence"], 1)
+
 
 class CrashRestart(Base):
     """Real SIGKILL at commit boundaries of tick and submit; rerun converges."""
