@@ -406,7 +406,9 @@ class Runtime:
                 cst["last_error"] = f"tick {t}: {type(e).__name__}: {e}"
                 acct["errors"].append(cid)
                 continue
-            cst["last_work"] = work
+            # Only a plain int is JSON-safe state; anything else is malformed
+            # and must not be stored (it would fail the state commit).
+            cst["last_work"] = work if type(work) is int else 0
             if not isinstance(out, list) or type(work) is not int or work < 0 \
                     or work > m.max_work_per_tick or len(out) > offer:
                 cst["overruns"] += 1
@@ -624,7 +626,10 @@ class Runtime:
             keep = set(pinned) | set([e for e in by_seq if e not in pinned][-room:] if room else [])
             stack = [e for e in keep if e in ev]
             while stack:
-                for eid in ev[stack.pop()].get("provenance", ()):
+                entry = ev[stack.pop()]
+                rec = entry.get("record")
+                prov = rec.get("provenance", ()) if isinstance(rec, dict) else entry.get("provenance", ())
+                for eid in prov:
                     if eid in ev and eid not in keep:
                         keep.add(eid)
                         stack.append(eid)
