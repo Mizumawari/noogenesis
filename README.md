@@ -17,6 +17,7 @@ Biology is a source of design hypotheses, not the target architecture. Noogenesi
 - [Device contract](docs/DEVICE-CONTRACT.md), [Go reference kit](devices/go/README.md), [restart-first operation](docs/RESTART.md) and [operational lessons](docs/OPERATIONAL-LESSONS.md)
 - [Experimental roadmap](ROADMAP.md)
 - [Bounded background exploration and delayed review](docs/SERENDIPITY.md) (offline, disabled by default)
+- [Attention transitions, capture and replay](docs/TRANSITION.md) (offline alternative within the same budget)
 - [External adoption and research ecosystem](docs/ADOPTION.md)
 - [Adoption reporting protocol](docs/REPORTING.md)
 - [Device registry](docs/DEVICE-REGISTRY.md)

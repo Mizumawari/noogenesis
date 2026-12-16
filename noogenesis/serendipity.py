@@ -65,7 +65,24 @@ def prepare(rows):
     return memories, questions, domains, known
 
 
-def run(rows, *, total, percent=0, seed=0, cap=2, prior=None, seconds=300):
+def check_window(total, percent, used):
+    """Reject a second block on host-declared usage. No private state or daemon."""
+    if type(used) is not int or not 0 <= used <= total:
+        raise ValueError("invalid previous usage")
+    if percent and used:
+        raise ValueError("shared exploration window already used")
+
+
+def select_reviews(offers, cap, seed, arm):
+    """One random permutation, three nested views, at most 2K unique reviews."""
+    # Shared random ranks pair overlapping candidates even for unequal pools.
+    order = sorted(offers, key=lambda key: (digest(["audit", seed, key]), key))
+    return dict(off=order[:cap],
+                on=[k for k in order if offers[k]["gate"] == "fired"][:cap],
+                miss=[k for k in order if offers[k]["gate"] != "fired"][:cap])
+
+
+def run(rows, *, total, percent=0, seed=0, cap=2, prior=None, seconds=300, used=0):
     """One matched block. A slot buys at most one pair attempt. No borrowing."""
     if type(total) is not int or not 0 <= total <= 100_000:
         raise ValueError("invalid total opportunities")
@@ -77,6 +94,7 @@ def run(rows, *, total, percent=0, seed=0, cap=2, prior=None, seconds=300):
         raise ValueError("review cap must be 1..40")
     if type(seconds) is not int or not 1 <= seconds <= 3600:
         raise ValueError("review time must be 1..3600 seconds per cell")
+    check_window(total, percent, used)
     slots = min(40, total * percent // (100 * len(ARMS)))
     report = dict(schema=2, cap=cap, seconds=seconds, applications={}, blind_applications=[],
                   total=total, percent=percent, seed=seed, slots_per_arm=slots,
@@ -145,11 +163,9 @@ def run(rows, *, total, percent=0, seed=0, cap=2, prior=None, seconds=300):
                                stimulus=stimulus.id, cross_domain=distant,
                                gate=gate.last_decision, question_overlap=len(set(tags) & question.tags))
             pairs[key] = tags
-        cells = {}
-        for mode in ("off", "on"):
-            keys = sorted(k for k, v in offers.items() if mode == "off" or v["gate"] == "fired")
-            cells[mode] = keys[:cap]
-            review.update(cells[mode])
+        cells = select_reviews(offers, cap, seed, arm)
+        for keys in cells.values():
+            review.update(keys)
         report["arms"][arm] = dict(**counts, offers=offers, gate_counts=reasons, selected=cells)
     report["review"] = [dict(id=k, tags=list(pairs[k])) for k in sorted(review)]
     report["applications"], report["blind_applications"] = dream_matches(
@@ -190,6 +206,8 @@ def score(report, outcomes, *, applications=False):
             raise ValueError("review time exceeded")
         return spent
 
+    if sum(v["review_seconds"] for v in labels.values()) > 1800:
+        raise ValueError("combined review time exceeded")
     result = dict(unique=len(ids), pending=len(ids - labels.keys()),
                   review_seconds=sum(r["review_seconds"] for r in labels.values()))
     if applications:
@@ -201,29 +219,47 @@ def score(report, outcomes, *, applications=False):
     winners = {k for k, v in labels.items() if v["useful"] and v["unexpected"]}
     arms = report["arms"]
     comparisons = {}
-    for mode in ("off", "on"):
+    paired_controls = {"direct", "random"} <= arms.keys()
+    for mode in ("off", "on", "miss"):
         offered = {name: {k for k, v in arm["offers"].items()
-                          if mode == "off" or v["gate"] == "fired"} for name, arm in arms.items()}
+                          if mode == "off" or (v["gate"] == "fired") == (mode == "on")} for name, arm in arms.items()}
         # Even an unreviewed baseline occurrence prevents incremental credit.
         controls = offered.get("direct", set()) | offered.get("random", set())
         cells = {}
         incremental = set()
         for name, arm in arms.items():
-            selected = set(arm["selected"][mode])
+            selected = set(arm["selected"].get(mode, ()))
             reviewed = selected & labels.keys()
             hits = reviewed & winners
             other = set().union(*(v for n, v in offered.items() if n != name))
             incremental.update(hits - controls)
+            population = len(offered[name])
+            coverage = len(selected) / population if population else None
+            ht = 0.0 if not population else None
+            if coverage and selected == reviewed:
+                ht = len(hits) / coverage / report["slots_per_arm"]
             cells[name] = dict(
+                coverage=coverage, ht_yield_per_slot=ht,
                 offered=len(offered[name]), selected=len(selected), reviewed=len(reviewed),
                 unselected=len(offered[name] - selected), pending=len(selected - reviewed),
                 seconds=cost(selected), useful=sum(labels[k]["useful"] for k in reviewed),
-                surprises=len(hits), exclusive=len(hits - other), beyond_controls=len(hits - controls),
+                surprises=len(hits), exclusive=len(hits - other), beyond_controls=len(hits - controls) if paired_controls else None,
                 observed_per_slot=len(hits) / report["slots_per_arm"],
                 per_review=len(hits) / len(reviewed) if reviewed else None,
                 delays_days=sorted(labels[k]["delay_days"] for k in hits))
-        comparisons[mode] = dict(arms=cells, unique_beyond_controls=len(incremental))
-    return dict(result, comparisons=comparisons)
+        comparisons[mode] = dict(arms=cells, unique_beyond_controls=len(incremental) if paired_controls else None)
+    # Stratified ratio estimate for useful candidates, not just surprising ones.
+    missed = {}
+    for name in arms:
+        totals = []
+        for mode in ("on", "miss"):
+            cell = comparisons[mode]["arms"][name]
+            if cell["offered"] and (cell["pending"] or not cell["coverage"]):
+                totals = []
+                break
+            totals.append(cell["useful"] / cell["coverage"] if cell["offered"] else 0)
+        missed[name] = totals[1] / sum(totals) if sum(totals) else None
+    return dict(result, comparisons=comparisons, estimated_useful_miss_fraction=missed)
 
 
 def read(path):
@@ -262,6 +298,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--total", type=int, required=True)
     parser.add_argument("--percent", type=int, default=0)
+    parser.add_argument("--used", type=int, help="previous attempts in this window")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--records", type=Path)
     parser.add_argument("--cap", type=int, default=2)
@@ -276,6 +313,11 @@ def main():
     try:
         if bool(args.outcomes) != bool(args.expectations):
             raise ValueError("supply both --expectations and --outcomes for scoring")
+        if args.used is None:
+            if args.percent:
+                raise ValueError("declare --used for this shared window")
+            args.used = 0
+        check_window(args.total, args.percent, args.used)
         rows = []
         if 0 < args.percent <= 5 and 0 <= args.total <= 100_000 and args.total * args.percent >= 500:
             rows = read(args.records) if args.records else fixture(args.seed)
@@ -286,7 +328,7 @@ def main():
                 raise ValueError("invalid previous report")
             prior = previous["checkpoint"]
         report = run(rows, total=args.total, percent=args.percent, seed=args.seed,
-                     cap=args.cap, seconds=args.seconds, prior=prior)
+                     cap=args.cap, seconds=args.seconds, prior=prior, used=args.used)
         if args.blind:
             report = report["blind_applications" if args.applications else "review"]
         elif args.outcomes:
