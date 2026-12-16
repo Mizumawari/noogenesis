@@ -35,7 +35,9 @@ interpretation fields: no seed, window, engine, reservation or fingerprint.
 
 An explicit `--seed` is for synthetic plumbing replays only. Any run that
 needs blinding omits the seed. The evaluator alone keeps the seed, block
-and ledger. Interpreters do not access the repository checkout, fixtures
+and ledger. Evaluation reports carry no raw seed, only `seed_digest`
+(a SHA-256 digest of the seed), which pool uses to reject reused seeds. The
+digest is unkeyed, so it hides random seeds but not small explicit ones. Interpreters do not access the repository checkout, fixtures
 or seeds used for the run.
 
 The plumbing count for this branch: transition engine, total 4000,
@@ -105,7 +107,8 @@ Day 30 is primary. Days 60 and 90 are separate delayed snapshots.
 Delay is supplied in days, not measured by the CLI. Missing verdicts are
 pending forms and verdicts whose delay exceeds the horizon; they remain
 pending for earlier horizons. Incubating forms are not missing. Reported review time is capped at 300 seconds
-per cell and 1,800 seconds per block. The host must separately enforce
+per cell (one arm and stratum: on, miss or off) and 1,800 seconds per block.
+The cap is not applied to an arm's deduplicated union of strata. The host must separately enforce
 the real clock, including time on unresolved ideas and interpretation.
 
 ## Analysis

@@ -119,6 +119,11 @@ def validate_forms(block, forms):
     return ready
 
 
+def seed_digest(seed):
+    """Reports carry this instead of the raw seed; pool uses it to reject reuse."""
+    return digest(["pilot-seed", seed])
+
+
 def evaluate(block, forms, expectations, outcomes, day):
     if day not in DAYS:
         raise ValueError("unknown horizon")
@@ -139,9 +144,12 @@ def evaluate(block, forms, expectations, outcomes, day):
     arms = {}
     for name, cell in block["cells"].items():
         samples = cell["samples"]
-        def count(keys):
-            if sum(labels[k]["review_seconds"] for k in keys if k in labels) > 300:
+        # The 300 s cap applies per cell (one arm x mode stratum). The matched
+        # prefix and the deduplicated arm union are aggregates, not cells.
+        for m in MODES:
+            if sum(labels[k]["review_seconds"] for k in samples[m] if k in labels) > 300:
                 raise ValueError("cell budget exceeded")
+        def count(keys):
             return dict(n=len(keys), pending=sum(k not in observed for k in keys),
                         useful=sum(observed.get(k, 0) for k in keys),
                         surprises=sum(surprise.get(k, 0) for k in keys))
@@ -152,7 +160,7 @@ def evaluate(block, forms, expectations, outcomes, day):
                           matched={m: count(samples[m][:k]) for m in MODES},
                           unique=count(sorted({x for m in MODES for x in samples[m]})))
     return dict(window=block["window"], block=block["block"], day=day,
-                engine=block["engine"], seed=block["seed"], slots=block["slots"],
+                engine=block["engine"], seed_digest=seed_digest(block["seed"]), slots=block["slots"],
                 version=digest([block["pilot"], block["revision"], block["transition"]]),
                 proposed=len(ready), incubating=len(incubating),
                 pending=len(forms)-len(observed), arms=arms,
@@ -207,7 +215,11 @@ def interval(values):
 def pool(reports):
     if not 1 <= len(reports) <= 100:
         raise ValueError("expected 1..100 reports")
-    for key in ("window", "seed", "block"):
+    # Legacy reports carried the raw seed; compare both forms by digest.
+    seeds = [r["seed_digest"] if "seed_digest" in r else seed_digest(r["seed"]) for r in reports]
+    if len(set(seeds)) != len(reports):
+        raise ValueError("duplicate window, seed or block")
+    for key in ("window", "block"):
         if len({r[key] for r in reports}) != len(reports):
             raise ValueError("duplicate window, seed or block")
     for key in ("day", "engine", "version", "slots"):

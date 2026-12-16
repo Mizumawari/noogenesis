@@ -206,3 +206,45 @@ class PilotTests(unittest.TestCase):
             pilot.listing([{"id": "x"}])
         with self.assertRaises(ValueError):
             pilot.listing(block["forms"], {"t": 1})
+
+    def test_cell_budget_is_per_stratum_not_arm_union(self):
+        # Codex regression: transition seed 1, 14 votes at 80 s. Each stratum
+        # holds at most 160 s and the block 1,120 s, but every arm's deduplicated
+        # union holds 4 forms (320 s). That union is not a cell.
+        block = self.start()
+        forms = self.proposed(block)
+        self.assertEqual(len(forms), 14)
+        exp = [dict(id=r["id"], unexpected=True, expectation_day=0) for r in forms]
+        answers = self.answers(forms)
+        for row in answers:
+            row["review_seconds"] = 80
+        report = pilot.evaluate(block, forms, exp, answers, 30)
+        self.assertEqual(report["review_seconds"], 1120)
+        for arm in report["arms"].values():
+            self.assertEqual(arm["unique"]["n"], 4)
+        # A single stratum over 300 s is still rejected.
+        cell = set(block["cells"]["cycle"]["samples"]["miss"])
+        for row in answers:
+            row["review_seconds"] = 151 if row["id"] in cell else 1
+        with self.assertRaisesRegex(ValueError, "cell budget"):
+            pilot.evaluate(block, forms, exp, answers, 30)
+
+    def test_report_omits_raw_seed_but_pool_rejects_reuse(self):
+        def report(window, seed):
+            block = self.start(window, seed)
+            forms = self.proposed(block)
+            exp = [dict(id=r["id"], unexpected=True, expectation_day=0) for r in forms]
+            return block, pilot.evaluate(block, forms, exp, self.answers(forms), 30)
+        block, first = report("a", 1234567)
+        self.assertNotIn("seed", first)
+        self.assertNotIn("1234567", json.dumps(first))
+        self.assertEqual(first["seed_digest"], pilot.seed_digest(block["seed"]))
+        _, reused = report("b", 1234567)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            pilot.pool([first, reused])
+        _, other = report("c", 7654321)
+        self.assertEqual(pilot.pool([first, other])["blocks"], 2)
+        legacy = {k: v for k, v in first.items() if k != "seed_digest"}
+        legacy["seed"] = block["seed"]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            pilot.pool([legacy, dict(reused, block="x")])
