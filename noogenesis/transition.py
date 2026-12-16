@@ -14,10 +14,13 @@ from .events import Event
 from .incubation import digest
 from .memory import MemoryStore
 from .salience import IgnitionScheduler, SalienceConfig
-from .serendipity import fixture, join_reviews, label, prepare, read, revision, score
+from .serendipity import (check_window, fixture, join_reviews, label, prepare, read,
+                          revision, score, select_reviews)
 
 ARMS = ("direct", "random", "associate", "diffuse", "wake", "drift",
-        "alert_wide", "cycle", "shuffle", "fork", "midpoint", "aligned")
+        "alert_wide", "cycle", "shuffle", "fork", "midpoint", "delayed")
+PANELS = {"full": ARMS, "core": ("random", "midpoint", "cycle", "shuffle"),
+          "null": ("direct", "random", "random_b")}
 
 
 @dataclass(frozen=True)
@@ -37,19 +40,28 @@ STABLE = State(.6, .4, .5, .7)
 
 
 def schedule(arm, slots, seed):
-    if arm not in ARMS:
+    if arm not in ARMS and arm != "random_b":
         raise ValueError("unknown arm")
     if arm in ("wake", "drift"):
         states = [RAMP[round(i * 4 / max(slots - 1, 1))] for i in range(slots)]
         return states if arm == "wake" else states[::-1]
-    if arm in ("cycle", "shuffle", "fork", "aligned"):
+    if arm in ("cycle", "shuffle", "fork", "delayed"):
         wave = RAMP + RAMP[-2:0:-1]
         states = [wave[i % len(wave)] for i in range(slots)]
-        if arm == "aligned":
-            # Same narrowing and precision schedule, no early gain in sensitivity.
-            states = [State(s.resolution, s.focus, s.resolution, s.breadth) for s in states]
-        if arm == "shuffle":
-            random.Random(seed + 701).shuffle(states)
+        if arm == "delayed":
+            # Rotate gain only, preserving the entire marginal, even for partial waves.
+            states = [State(states[i-1].arousal, s.focus, s.resolution, s.breadth)
+                      for i, s in enumerate(states)]
+        if arm == "shuffle" and slots >= 4:
+            # Condition on both endpoints and no identical consecutive states.
+            rng = stream_for(seed, slots, "state-order")
+            middle = states[1:-1]
+            for _ in range(256):
+                rng.shuffle(middle)
+                candidate = states[:1] + middle + states[-1:]
+                if candidate != states and all(a != b for a, b in zip(candidate, candidate[1:])):
+                    return candidate
+            # Short schedules may have no alternative; mark the contrast unavailable.
         return states
     return [{"diffuse": RAMP[0], "alert_wide": WIDE, "midpoint": RAMP[2]}.get(arm, STABLE)] * slots
 
@@ -123,13 +135,35 @@ def stream_for(seed, tick, name):
     return random.Random(f"{seed}/{tick}/{name}")
 
 
-def replay_arm(name, records, questions, known, features, stimuli, seed, block, capture):
+def question_stream(questions, slots, seed):
+    """Shared across all arms; reshuffle every deck, independent of stimulus and state."""
+    order = []
+    rng = stream_for(seed, 0, "questions")
+    while len(order) < slots:
+        deck = list(questions)
+        rng.shuffle(deck)
+        if len(deck) == 8 and order:
+            # A full wave per deck: reject repeating the same question at any phase.
+            previous = order[-8:]
+            for _ in range(128):
+                if all(a.id != b.id for a, b in zip(previous, deck)):
+                    break
+                rng.shuffle(deck)
+            else:
+                deck = previous[1:] + previous[:1]
+        order.extend(deck)
+    return order[:slots]
+
+
+def replay_arm(name, records, questions, known, features, stimuli, seed, block, capture, equalize):
     slots = len(stimuli)
     store = MemoryStore(records)
     gate = IgnitionScheduler(SalienceConfig(tau=3, threshold_on=1.1, threshold_off=.65,
                                             cooldown=2, quota=slots, quota_window=slots + 1))
     gates = {"main": gate}
     fields = {"main": {}}
+    clocks = {"main": -1}
+    order = question_stream(questions, slots, seed)
     background = []
     for level in range(3):
         counts = Counter(t for q in questions for t in features[q.id][level])
@@ -143,25 +177,29 @@ def replay_arm(name, records, questions, known, features, stimuli, seed, block, 
             # Round-robin continuations consume ordinary slots, never extra ticks.
             lane = "wide" if (tick - fork_at) % 2 else "focused"
             state = WIDE if lane == "wide" else RAMP[-1]
+        if equalize:
+            state = State(.9, state.focus, state.resolution, state.breadth)
+        clocks[lane] += 1
+        local_tick = clocks[lane]
         gate = gates[lane]
         old = fields[lane]
-        q = questions[tick % len(questions)]
+        q = order[tick]
         stimulus = stimuli[tick]
         jitter = stream_for(seed, tick, "noise")
         field = propagate(records, features, old, state, q, stimulus,
                           [jitter.random() for _ in records], background)
         fields[lane] = field
-        rng = stream_for(seed, tick, "pair")
+        rng = stream_for(seed, tick, "null-pair" if name == "random_b" else "pair")
         cues = q.tags | stimulus.tags
         if name == "direct":
             pair = store.query(cues, 2)
-        elif name == "random":
+        elif name in ("random", "random_b"):
             pair = store.sample(2, rng)
         elif name == "associate":
             pair = store.associative(cues, 2, rng)
         else:
             pair = pick(records, field, rng)
-        step = dict(tick=tick, lane=lane, question=q.id, stimulus=stimulus.id,
+        step = dict(tick=tick, local_tick=local_tick, lane=lane, question=q.id, stimulus=stimulus.id,
                     state=asdict(state), active=len(field), decision="empty")
         trace.append(step)
         if len(pair) < 2:
@@ -180,11 +218,11 @@ def replay_arm(name, records, questions, known, features, stimuli, seed, block, 
         peak = sum(field.get(i, 0.) for i in path) / 2
         rise = sum(max(0., field.get(i, 0.) - old.get(i, 0.)) for i in path) / 2
         signal = state.arousal * (1 + peak + rise)
-        event = Event(str(tick), "transition", tick, "link", q.id)
+        event = Event(str(tick), "transition", local_tick, "link", q.id)
         fired = gate.feed(event, memory_reactivation=signal)
         key = digest([block, tags])
         step.update(decision=gate.last_decision, candidate=key, records=path, peak=peak,
-                    rise=rise, signal=signal, activation=gate.activation(q.id, tick))
+                    rise=rise, signal=signal, activation=gate.activation(q.id, local_tick))
         if fired:
             step["snapshot"] = digest([block, name, tick, field, step])
             if capture == (name, tick):
@@ -196,6 +234,7 @@ def replay_arm(name, records, questions, known, features, stimuli, seed, block, 
                                 observed=sorted({digest(features[r.id][2]) for r in records}))
             if name == "fork" and fork_at is None and slots - tick >= 3:
                 fork_at = tick
+                clocks = {"wide": local_tick, "focused": local_tick}
                 fields = {"wide": field.copy(), "focused": field.copy()}
                 gates = {"wide": deepcopy(gate), "focused": deepcopy(gate)}
         offers[key] = dict(tick=tick, gate=gate.last_decision, records=path)
@@ -203,34 +242,39 @@ def replay_arm(name, records, questions, known, features, stimuli, seed, block, 
     return dict(offers=offers, trace=trace, fork_at=fork_at), pairs, snapshot
 
 
-def run(rows, *, total, percent=0, seed=0, cap=2, seconds=300, capture=None):
+def run(rows, *, total, percent=0, seed=0, cap=2, seconds=300, capture=None,
+        panel="full", equalize=False, used=0):
     for value, low, high in ((total, 0, 100000), (percent, 0, 5), (cap, 1, 10), (seconds, 1, 3600)):
         if type(value) is not int or not low <= value <= high:
             raise ValueError("invalid budget")
     if type(seed) is not int:
         raise ValueError("invalid seed")
-    slots = min(200 // len(ARMS), total * percent // (100 * len(ARMS)))
-    report = dict(experiment="transition-v1", seed=seed, slots_per_arm=slots,
-                  reserved=slots * len(ARMS), seconds=seconds, cap=cap, arms={}, review=[])
+    check_window(total, percent, used)
+    if panel not in PANELS or type(equalize) is not bool:
+        raise ValueError("invalid panel or sensitivity")
+    arms = PANELS[panel]
+    slots = min(16, total * percent // (100 * len(arms)))
+    report = dict(experiment="transition-v2", seed=seed, slots_per_arm=slots,
+                  panel=panel, equalize=equalize,
+                  reserved=slots * len(arms), seconds=seconds, cap=cap, arms={}, review=[])
     if not slots:
         return report
     records, questions, known, features, corpus = layers(rows)
     source = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    block = digest([revision(), source, corpus, seed, total, percent, cap, seconds])
+    block = digest([revision(), source, corpus, seed, total, percent, cap, seconds, panel, equalize])
     report.update(block=block, corpus=corpus)
     stimuli = random.Random(seed).choices(records, k=slots)
     pool = {}
-    for name in ARMS:
+    report["order_contrast"] = (panel != "null" and
+                                schedule("cycle", slots, seed) != schedule("shuffle", slots, seed))
+    for name in arms:
         arm, pairs, snapshot = replay_arm(name, records, questions, known, features, stimuli,
-                                          seed, block, capture)
+                                          seed, block, capture, equalize)
         if snapshot:
             report["capture"] = snapshot
-        arm["selected"] = {}
-        for mode in ("off", "on"):
-            selected = sorted(k for k, v in arm["offers"].items()
-                              if mode == "off" or v["gate"] == "fired")[:cap]
-            arm["selected"][mode] = selected
-            for k in selected:
+        arm["selected"] = select_reviews(arm["offers"], cap, seed, name)
+        for keys in arm["selected"].values():
+            for k in keys:
                 pool[k] = pairs[k]
         report["arms"][name] = arm
     if capture and "capture" not in report:
@@ -269,6 +313,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--total", type=int, required=True)
     parser.add_argument("--percent", type=int, default=0)
+    parser.add_argument("--used", type=int, help="previous attempts in this window")
+    parser.add_argument("--panel", choices=PANELS, default="core")
+    parser.add_argument("--equalize", action="store_true")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--cap", type=int, default=2)
     parser.add_argument("--seconds", type=int, default=300)
@@ -283,8 +330,13 @@ def main():
     try:
         if bool(args.outcomes) != bool(args.expectations):
             raise ValueError("provide both expectations and outcomes")
+        if args.used is None:
+            if args.percent:
+                raise ValueError("declare --used for this shared window")
+            args.used = 0
+        check_window(args.total, args.percent, args.used)
         rows = []
-        if 0 < args.percent <= 5 and 0 <= args.total <= 100000 and args.total * args.percent >= 100 * len(ARMS):
+        if 0 < args.percent <= 5 and 0 <= args.total <= 100000 and args.total * args.percent >= 100 * len(PANELS[args.panel]):
             rows = read(args.records) if args.records else synthetic(args.seed)
         if (args.capture or args.revisit) and not rows:
             raise ValueError("nonzero budget required for capture or revisit")
@@ -295,7 +347,8 @@ def main():
             return
         capture = (args.capture[0], int(args.capture[1])) if args.capture else None
         result = run(rows, total=args.total, percent=args.percent, seed=args.seed,
-                     cap=args.cap, seconds=args.seconds, capture=capture)
+                     cap=args.cap, seconds=args.seconds, capture=capture,
+                     panel=args.panel, equalize=args.equalize, used=args.used)
         if args.blind:
             result = result["review"]
         elif args.capture:

@@ -8,6 +8,15 @@ weeks later. Keep unanswered proposals pending and record negative results too.
 
 ## Budget and stop conditions
 
+One manual block per window: choose either serendipity or transition.
+Both share one 5% limit, never 5% each. For a new nonzero CLI run, declare
+previously spent opportunities with --used. Only zero permits a new block.
+Use the original declaration when replaying that same frozen experiment.
+This is a caller-supplied guard, not a cross-process lock. The host must
+serialize runs, prevent resets and enforce real resource limits. At 4,000
+opportunities, running both full designs would consume 392 slots (9.8%).
+No daemon or automatic promotion. Skip on alerts, contention or backlog.
+
 No worker, model, network, scheduler or write to host state is installed.
 The command runs once and exits. Omit it or set percent to zero to stop.
 Only start a block when the host has spare capacity and permission to use the
@@ -27,8 +36,8 @@ review costs separately. No production budget was changed.
 Python 3.10+, standard library. Run from the repository root.
 
 ```sh
-python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 > block.json
-python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --blind > blind.json
+python -m noogenesis.serendipity --total 2000 --percent 5 --used 0 --seed 3 > block.json
+python -m noogenesis.serendipity --total 2000 --percent 5 --used 0 --seed 3 --blind > blind.json
 ```
 
 Without records this reuses the synthetic recombination fixture. For an
@@ -55,7 +64,7 @@ A tiny corpus may produce no candidates.
 |---|---|
 | direct | Top two memories by tag overlap with the current question and stimulus |
 | random | Random stimulus paired with a uniformly drawn different memory |
-| associate | Two-hop activation with habituation, then an ignition gate |
+| associate | Two-hop activation with habituation; paired gate views as in all arms |
 | persist | Same as associate, holding the question for three consecutive attempts |
 | exchange | Same first draw as random, with a second memory from another origin |
 
@@ -94,7 +103,7 @@ a paired trial. No additional generation slots are needed. Do not count an
 assignment to a different question as a new tag-pair discovery.
 
 ```sh
-python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --applications --blind
+python -m noogenesis.serendipity --total 2000 --percent 5 --used 0 --seed 3 --applications --blind
 ```
 
 Use an approved glossary to turn each application into a testable idea.
@@ -118,6 +127,7 @@ from the next input. Reintroducing it after omission starts a new history.
 Keep the last eligible checkpoint or the no-new-evidence report; a disabled
 run does not emit a checkpoint. Checkpoints are local input, not authoritative
 state. They track tag sets, not independence, truth, or previous outcomes.
+The size checks also cap each question at 1,024 fingerprints and the whole checkpoint at 6,000. A legal row count can still hit these limits.
 Different evidence with identical tags may be missed. A changed question set
 also changes the sampled population. Do not compare windows as matched arms.
 No timer, network, automatic resumption or modification of an existing task.
@@ -130,8 +140,8 @@ flags (including the same prior, if used) to regenerate a block. IDs include
 source hashes, canonicalized inputs, settings and question signals. A local
 file digest is not a signature. Keep the original block for audit.
 
-- `--cap 2` selects at most two per arm per gate setting by sorted opaque
-  hash, before review. Default maximum 20 distinct blind pairs, plus at most
+- `--cap 2` selects at most two per arm per gate setting by a seeded
+  permutation shared by the off, fired (on) and unfired (miss) samples, before review. Default maximum 20 distinct blind pairs, plus at most
   four separately budgeted application reviews. The unit of comparison is
   a cell. Selection is correlated across cells; one shared pair gets one
   verdict. Only cells selecting it receive credit. The blind list hides arm
@@ -158,7 +168,7 @@ file digest is not a signature. Keep the original block for audit.
 ```
 
 ```sh
-python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --expectations frozen.json --outcomes outcomes.json
+python -m noogenesis.serendipity --total 2000 --percent 5 --used 0 --seed 3 --expectations frozen.json --outcomes outcomes.json
 ```
 
 A surprise requires both usefulness and prior unexpectedness. Primary count:
@@ -178,6 +188,27 @@ Deduplicate underlying improvements across blocks. Keep downstream tests
 under their existing registration and independent approval process. Include
 all attempted tests in the relevant multiplicity correction. No automatic
 promotion, change to production, or budget expansion.
+
+## Blind audit of missed opportunities
+
+A single uniform permutation within each arm gives the first K overall
+(off), first K fired (on) and first K not fired (miss). Off is a subset
+of the union of on and miss, so this adds no extra review slots. The
+blind view deduplicates and hides the strata. Review every selected item.
+The scorer rejects more than 1,800 reported seconds in one submission.
+This cannot time actual work or add up separate submissions; the host
+must share the 30-minute ceiling across views, including applications.
+
+Coverage = selected / eligible in each stratum. With complete labels,
+ht_yield_per_slot = useful unexpected hits / coverage / slots. This is
+an inverse-probability estimate under the randomized sampling design.
+The estimated fraction of useful items missed divides the expanded useful
+count in miss by the sum from on and miss. This ratio is noisy for small
+K. Missing verdicts or no estimated useful items leave it null. Never sum
+off with on or miss. Count a shared success once per selecting arm and once
+in the union. Across windows deduplicate the underlying transfer before
+crediting it, even if a new fingerprint gives it a different ID. Keep any
+downstream scoring within existing approval and multiplicity accounting.
 
 ## Reproduction on synthetic tags
 
@@ -208,7 +239,7 @@ Python 3.12, 400 scheduled attempts per arm. Both modes use the same draws.
 | exchange | 316 | 81 | 235 | 0 |
 
 No cooldown or quota denials in this run. With K=2 the 40 random draws for
-application matching produced 18 different assignments, 17 unchanged and
-5 unmatched. Sampling depends on the code fingerprint. No usefulness labels
+application matching produced 22 different assignments, 9 unchanged and
+9 unmatched. Sampling depends on the code fingerprint. No usefulness labels
 were collected. Neither random nor persistent search has demonstrated a
 utility advantage.
