@@ -8,6 +8,8 @@ import math
 import os
 from pathlib import Path
 import random
+import secrets
+import sys
 
 from . import serendipity as replay, transition
 from .incubation import digest
@@ -16,6 +18,9 @@ DAYS = (30, 60, 90)
 MODES = ("on", "miss", "off")
 FIELDS = ("hypothesis", "mechanism", "formalization", "falsifier", "minimum_check")
 ENGINES = {"transition": transition.PANELS["core"], "replay": replay.ARMS}
+# Pool withholds an arm's conclusion when more than this share of its unique
+# sampled forms still lack a verdict (not yet reviewed or verdict delayed).
+MAX_MISSING = 0.20
 
 
 def claim(path, entry):
@@ -41,7 +46,12 @@ def claim(path, entry):
         os.fsync(fd)
 
 
-def start(ledger, window, engine, total, percent=0, seed=0):
+def start(ledger, window, engine, total, percent=0, seed=None):
+    # An omitted seed is drawn from the OS CSPRNG so public code cannot replay
+    # the arm/mode map from forms. Explicit seeds are for plumbing replays only.
+    source = "explicit" if seed is not None else "random"
+    if seed is None:
+        seed = secrets.randbelow(2**63)
     if engine not in ENGINES or type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("invalid engine or seed")
     if type(total) is not int or not 0 <= total <= 100000 or type(percent) is not int or not 0 <= percent <= 5:
@@ -53,7 +63,7 @@ def start(ledger, window, engine, total, percent=0, seed=0):
     if engine == "transition" and slots < 8:
         raise ValueError("need a complete wave")
     entry = dict(window=replay.label(window), engine=engine, total=total, percent=percent,
-                 seed=seed, used=0, reserved=slots * n, revision=replay.revision(),
+                 seed=seed, seed_source=source, used=0, reserved=slots * n, revision=replay.revision(),
                  pilot=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                  transition=hashlib.sha256(Path(transition.__file__).read_bytes()).hexdigest())
     entry["reservation"] = digest(entry)
@@ -117,7 +127,15 @@ def evaluate(block, forms, expectations, outcomes, day):
     seconds = sum(v["review_seconds"] for v in labels.values())
     if seconds > 1800:
         raise ValueError("review budget exceeded")
-    observed = {k: int(v["useful"]) for k, v in labels.items() if v["delay_days"] <= day}
+    # Incubating forms are complete at this horizon: useful=0 in the denominator.
+    # Only unreviewed (pending) forms and verdicts delayed past the horizon are missing.
+    incubating = {r["id"] for r in forms if r["status"] == "incubating"}
+    observed = dict.fromkeys(incubating, 0)
+    surprise = dict.fromkeys(incubating, 0)
+    for k, v in labels.items():
+        if v["delay_days"] <= day:
+            observed[k] = int(v["useful"])
+            surprise[k] = int(v["useful"] and v["unexpected"])
     arms = {}
     for name, cell in block["cells"].items():
         samples = cell["samples"]
@@ -125,27 +143,43 @@ def evaluate(block, forms, expectations, outcomes, day):
             if sum(labels[k]["review_seconds"] for k in keys if k in labels) > 300:
                 raise ValueError("cell budget exceeded")
             return dict(n=len(keys), pending=sum(k not in observed for k in keys),
-                        useful=sum(observed.get(k, 0) for k in keys))
+                        useful=sum(observed.get(k, 0) for k in keys),
+                        surprises=sum(surprise.get(k, 0) for k in keys))
         # Q1 uses matched sample sizes. Estimation uses every stratified review.
         k = min(map(len, samples.values()))
         arms[name] = dict(population=cell["population"],
                           all={m: count(samples[m]) for m in MODES},
-                          matched={m: count(samples[m][:k]) for m in MODES})
+                          matched={m: count(samples[m][:k]) for m in MODES},
+                          unique=count(sorted({x for m in MODES for x in samples[m]})))
     return dict(window=block["window"], block=block["block"], day=day,
                 engine=block["engine"], seed=block["seed"], slots=block["slots"],
                 version=digest([block["pilot"], block["revision"], block["transition"]]),
-                proposed=len(ready), pending=len(forms)-len(observed), arms=arms,
+                proposed=len(ready), incubating=len(incubating),
+                pending=len(forms)-len(observed), arms=arms,
                 review_seconds=seconds)
 
 
-def expanded(arm, mode):
+def expanded(arm, mode, fill=None):
+    """Expand a stratum to its population. fill=0/1 imputes every missing
+    verdict as not useful/useful for sensitivity bounds; None requires none."""
     row = arm["all"][mode]
     size = arm["population"][mode]
     if not size:
         return 0
-    if row["pending"] or not row["n"]:
+    if not row["n"]:
+        return None if fill is None else fill * size
+    if row["pending"] and fill is None:
         return None
-    return row["useful"] * size / row["n"]
+    return (row["useful"] + (fill or 0) * row["pending"]) * size / row["n"]
+
+
+def bounds(arms):
+    """Extreme-imputation bounds on the pooled missed fraction (ratio of sums)."""
+    def ratio(miss, fired):
+        m = math.fsum(expanded(a, "miss", miss) for a in arms)
+        f = math.fsum(expanded(a, "on", fired) for a in arms)
+        return m / (m + f) if m + f else None
+    return [ratio(0, 1), ratio(1, 0)]
 
 
 def interval(values):
@@ -189,10 +223,20 @@ def pool(reports):
         complete = [(m, m+f) for m, f in totals if m is not None and f is not None]
         matched = [a["matched"] for a in arms if all(
             a["matched"][k]["n"] and not a["matched"][k]["pending"] for k in MODES)]
+        targets = sum(a["unique"]["n"] for a in arms)
+        missing = sum(a["unique"]["pending"] for a in arms)
+        rate = missing / targets if targets else None
+        estimate = interval(complete)
         result["arms"][name] = dict(
-            miss_fraction=interval(complete), incomplete=len(arms)-len(complete),
+            miss_fraction=estimate, incomplete=len(arms)-len(complete),
+            sensitivity_bounds=bounds(arms), missing=missing, targets=targets,
+            missing_rate=rate, max_missing=MAX_MISSING,
+            conclusion="withheld" if rate is None or rate > MAX_MISSING
+            or estimate["estimate"] is None else "reportable",
             matched_blocks=len(matched), matched_rates={m: interval(
-                [(a[m]["useful"], a[m]["n"]) for a in matched]) for m in MODES})
+                [(a[m]["useful"], a[m]["n"]) for a in matched]) for m in MODES},
+            matched_surprise_rates={m: interval(
+                [(a[m]["surprises"], a[m]["n"]) for a in matched]) for m in MODES})
     if first["engine"] == "transition":
         pairs = []
         for r in reports:
@@ -201,6 +245,33 @@ def pool(reports):
                 pairs.append((a["useful"]/a["n"] - b["useful"]/b["n"], 1))
         result["cycle_minus_shuffle_per_review"] = interval(pairs)
     return result
+
+
+def cell(text):
+    return str(text).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ")
+
+
+def listing(source, glossary=None):
+    """Read-only Markdown view of blind forms. Prints only id prefix, tags and status."""
+    rows = checked(source)["forms"] if isinstance(source, dict) else source
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and {"id", "tags", "status"} <= set(r) for r in rows):
+        raise ValueError("expected blind forms or a block")
+    if glossary is not None and not (isinstance(glossary, dict) and all(
+            isinstance(k, str) and isinstance(v, str) for k, v in glossary.items())):
+        raise ValueError("glossary must map tags to text")
+    lines = ["| id | tags | status |", "|---|---|---|"]
+    tags = set()
+    for r in sorted(rows, key=lambda x: x["id"]):
+        tags.update(map(str, r["tags"]))
+        lines.append(f"| {cell(replay.label(r['id'])[:8])} | "
+                     f"{cell(', '.join(map(str, r['tags'])))} | {cell(r['status'])} |")
+    lines += ["", "| tag | meaning |" if glossary is not None else "| tag |",
+              "|---|---|" if glossary is not None else "|---|"]
+    for tag in sorted(tags):
+        lines.append(f"| {cell(tag)} | {cell(glossary.get(tag, '(unglossed)'))} |"
+                     if glossary is not None else f"| {cell(tag)} |")
+    return "\n".join(lines) + "\n"
 
 
 def main():
@@ -212,13 +283,17 @@ def main():
     launch.add_argument("--engine", choices=ENGINES, required=True)
     launch.add_argument("--total", type=int, required=True)
     launch.add_argument("--percent", type=int, default=0)
-    launch.add_argument("--seed", type=int, default=0)
+    launch.add_argument("--seed", type=int, default=None,
+                        help="plumbing replay only; omit for a blind run")
     commands.add_parser("blind").add_argument("block", type=Path)
     review = commands.add_parser("evaluate")
     for field in ("block", "forms", "expectations", "outcomes"):
         review.add_argument(field, type=Path)
     review.add_argument("--day", type=int, required=True, choices=DAYS)
     commands.add_parser("pool").add_argument("reports", type=Path, nargs="+")
+    view = commands.add_parser("list", help="read-only Markdown table of forms")
+    view.add_argument("forms", type=Path)
+    view.add_argument("--glossary", type=Path)
     args = vars(cli.parse_args())
     mode = args.pop("mode")
     try:
@@ -226,6 +301,10 @@ def main():
             result = start(**args)
         elif mode == "blind":
             result = checked(replay.read(args["block"]))["forms"]
+        elif mode == "list":
+            glossary = None if args["glossary"] is None else replay.read(args["glossary"])
+            sys.stdout.write(listing(replay.read(args["forms"]), glossary))
+            return
         elif mode == "evaluate":
             result = evaluate(**{k: replay.read(v) if k != "day" else v for k,v in args.items()})
         else:

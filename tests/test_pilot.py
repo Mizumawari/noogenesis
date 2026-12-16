@@ -102,3 +102,107 @@ class PilotTests(unittest.TestCase):
         output = subprocess.check_output([sys.executable, "-m", "noogenesis.transition",
             "--total", "0", "--revisit", str(a), "--records", str(b)])
         self.assertEqual(json.loads(output)["reserved"], 0)
+
+    def answers(self, forms, delay=10, useful=lambda i: i % 2 == 0):
+        return [dict(id=r["id"], verified=True, useful=useful(i), review_seconds=10,
+                     evidence="test/1", delay_days=delay) for i, r in enumerate(forms)]
+
+    def proposed(self, block, skip=()):
+        return [dict(row, status="proposed", **dict.fromkeys(pilot.FIELDS, "test"))
+                if row["id"] not in skip else dict(row, status="incubating")
+                for row in copy.deepcopy(block["forms"])]
+
+    def test_incubating_is_complete_not_pending(self):
+        block = self.start()
+        miss = block["cells"]["cycle"]["samples"]["miss"][0]
+        forms = self.proposed(block, skip={miss})
+        ready = [r for r in forms if r["status"] == "proposed"]
+        exp = [dict(id=r["id"], unexpected=True, expectation_day=0) for r in ready]
+        report = pilot.evaluate(block, forms, exp, self.answers(ready, useful=lambda i: True), 30)
+        self.assertEqual((report["pending"], report["incubating"]), (0, 1))
+        cycle = report["arms"]["cycle"]["all"]["miss"]
+        self.assertEqual((cycle["pending"], cycle["useful"]), (0, cycle["n"] - 1))
+        arm = pilot.pool([report])["arms"]["cycle"]
+        self.assertEqual((arm["incomplete"], arm["matched_blocks"]), (0, 1))
+        self.assertIsNotNone(arm["miss_fraction"]["estimate"])
+        self.assertEqual(arm["missing_rate"], 0)
+
+    def test_surprise_follows_unexpected(self):
+        block = self.start()
+        forms = self.proposed(block)
+        def pooled(flag):
+            exp = [dict(id=r["id"], unexpected=flag, expectation_day=0) for r in forms]
+            report = pilot.evaluate(block, forms, exp, self.answers(forms), 30)
+            return report, pilot.pool([report])["arms"]["cycle"]
+        (r1, a1), (r0, a0) = pooled(True), pooled(False)
+        cell = r1["arms"]["cycle"]["all"]["off"]
+        self.assertEqual(cell["surprises"], cell["useful"])
+        self.assertEqual(r0["arms"]["cycle"]["all"]["off"]["surprises"], 0)
+        self.assertEqual(a1["matched_rates"], a0["matched_rates"])
+        self.assertNotEqual(a1["matched_surprise_rates"], a0["matched_surprise_rates"])
+        self.assertEqual(a0["matched_surprise_rates"]["off"]["numerator"], 0)
+
+    def test_missing_verdicts_withhold_with_bounds(self):
+        reports = []
+        for window, seed, delay in (("a", 1, 10), ("b", 2, 60)):
+            block = self.start(window, seed)
+            forms = self.proposed(block)
+            exp = [dict(id=r["id"], unexpected=True, expectation_day=0) for r in forms]
+            reports.append(pilot.evaluate(block, forms, exp, self.answers(forms, delay), 30))
+        complete = pilot.pool(reports[:1])
+        for arm in complete["arms"].values():
+            low, high = arm["sensitivity_bounds"]
+            self.assertEqual(low, high)
+            if arm["miss_fraction"]["estimate"] is not None:
+                self.assertEqual(arm["conclusion"], "reportable")
+                self.assertAlmostEqual(low, arm["miss_fraction"]["estimate"])
+        censored = pilot.pool(reports)
+        for arm in censored["arms"].values():
+            self.assertEqual(arm["conclusion"], "withheld")
+            self.assertGreater(arm["missing_rate"], pilot.MAX_MISSING)
+            low, high = arm["sensitivity_bounds"]
+            point = arm["miss_fraction"]["estimate"]
+            if point is not None:
+                self.assertLessEqual(low, point)
+                self.assertGreaterEqual(high, point)
+                self.assertLess(low, high)
+
+    def test_random_seed_stays_off_forms(self):
+        block = pilot.start(self.ledger, "window-secret", "transition", 4000, 5)
+        entry = json.loads(self.ledger.read_text())
+        self.assertEqual((entry["seed"], entry["seed_source"]), (block["seed"], "random"))
+        self.assertTrue(0 <= entry["seed"] < 2**63)
+        path = self.ledger.parent / "block.json"
+        path.write_text(json.dumps(block))
+        out = subprocess.check_output([sys.executable, "-m", "noogenesis.pilot", "blind", str(path)])
+        forms = json.loads(out)
+        text = out.decode()
+        for row in forms:
+            self.assertEqual(set(row), {"id", "tags", "status", *pilot.FIELDS})
+        for secret in (str(block["seed"]), block["window"], block["reservation"], "transition"):
+            self.assertNotIn(secret, text)
+        self.assertEqual(self.start("x")["seed_source"], "explicit")
+
+    def test_list_is_read_only(self):
+        block = self.start()
+        folder = self.ledger.parent
+        (folder / "block.json").write_text(json.dumps(block))
+        (folder / "forms.json").write_text(json.dumps(block["forms"]))
+        tag = block["forms"][0]["tags"][0]
+        (folder / "gloss.json").write_text(json.dumps({tag: "a|b"}))
+        before = self.ledger.read_bytes()
+        def run(*args):
+            return subprocess.check_output([sys.executable, "-m", "noogenesis.pilot", "list", *args]).decode()
+        plain = run(str(folder / "forms.json"))
+        self.assertEqual(plain, run(str(folder / "block.json")))
+        self.assertIn(f"| {block['forms'][0]['id'][:8]} |", plain)
+        self.assertNotIn(block["forms"][0]["id"], plain)
+        self.assertIn(f"| {tag} |", plain)
+        glossed = run(str(folder / "forms.json"), "--glossary", str(folder / "gloss.json"))
+        self.assertIn(f"| {tag} | a\\|b |", glossed)
+        self.assertIn("(unglossed)", glossed)
+        self.assertEqual(before, self.ledger.read_bytes())
+        with self.assertRaises(ValueError):
+            pilot.listing([{"id": "x"}])
+        with self.assertRaises(ValueError):
+            pilot.listing(block["forms"], {"t": 1})
