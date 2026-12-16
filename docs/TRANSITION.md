@@ -78,7 +78,8 @@ Do not combine their raw counts.
 
 Every question deck is independently reshuffled, with a shared seed
 stream across arms. For eight questions the next deck is constrained to
-avoid repeating any question at the same wave position. Check question
+avoid repeating any question at the same wave position. This extra constraint
+only applies to eight questions. The three-question fixture never uses it. Check question
 coverage across seeds. Finite schedules can still be imbalanced. Shuffle
 holds endpoints, state counts and zero consecutive repeats fixed. If no
 distinct order is found, order_contrast is false; exclude that window
@@ -89,7 +90,10 @@ one remaining budget. Global tick indexes the inputs. Each lane inherits the for
 advances its own gate clock by one per assigned attempt, including empty
 and duplicate draws. Decay, cooldown and quota use local_tick. Novelty
 exclusions remain shared. The two lanes see different subsequent ticks.
-This is a test of a branching policy, not two independent repetitions.
+Fork is portfolio exploration with shared seen/paths deduplication. It is
+excluded from the primary analysis. Its lanes cannot support an independent
+branch comparison. Clock and gate-sharing mutations moved firing counts by
+roughly 30% in either direction in the initial sensitivity check.
 In fork alone the gate determines the branch point, so its off column
 measures prefilter volume on the triggered path, not a no-trigger policy.
 
@@ -126,8 +130,11 @@ python -m noogenesis.transition --total 4000 --percent 5 --used 0 --panel full -
 ```
 
 Predeclare cycle vs shuffle as the order test. Core lacks a direct control,
-so incremental counts are null. In full use verified useful surprises
-outside direct and random, measured per opportunity and per completed review.
+so incremental counts are null. Use verified utility at matched cost and review effort.
+The beyond_controls fields are overlap diagnostics only, including in full.
+They cannot establish novelty or justify increasing the allocation.
+An independent held-out replay did not reproduce the order advantage.
+The effect of ordering remains unproven.
 Treat other contrasts as exploratory. If an advantage disappears under
 matched review effort, or workload degrades, do not expand the allocation.
 Trace and control counts are diagnostics; high sensitivity can mechanically
@@ -148,7 +155,7 @@ direct or random, within each seed. This is not evidence of novelty.
 | associate | 189 | 42 | 22.2% | 42 | 142/189 |
 | diffuse | 243 | 0 | 0% | 0 | 180/243 |
 | wake | 227 | 102 | 44.9% | 101 | 166/227 |
-| drift | 214 | 122 | 57.0% | 122 | 155/214 |
+| drift | 214 | 122 | 57.0% | 122 | 159/214 |
 | alert_wide | 243 | 170 | 70.0% | 169 | 180/243 |
 | cycle | 226 | 137 | 60.6% | 136 | 177/226 |
 | shuffle | 209 | 122 | 58.4% | 120 | 167/209 |
@@ -156,6 +163,13 @@ direct or random, within each seed. This is not evidence of novelty.
 | midpoint | 235 | 176 | 74.9% | 174 | 176/235 |
 | delayed | 226 | 127 | 56.2% | 126 | 177/226 |
 | random_b (null panel) | 263 | 83 | 31.6% | 83 | not run |
+
+At fixed gain, cycle and delayed differ only in a parameter that has
+been overwritten. Their 177/177 equality is an identity, not evidence.
+Common candidate ranks now also pair their review samples across all
+20 seeds. Compare within block, never as independent arms. Use the
+[ratio-of-sums protocol](SERENDIPITY.md#blind-audit-of-missed-opportunities)
+when aggregating misses.
 
 No utility labels. The nominal midpoint ranking disappears after gain
 equalization. Even independent random_b was outside controls on all 83

@@ -134,6 +134,7 @@ class TransitionTest(unittest.TestCase):
         self.assertNotEqual(null["arms"]["random"]["offers"], null["arms"]["random_b"]["offers"])
         equal = run(self.rows, equalize=True, **self.opts)["arms"]
         self.assertEqual(equal["cycle"]["offers"], equal["delayed"]["offers"])
+        self.assertEqual(equal["cycle"]["selected"], equal["delayed"]["selected"])
         self.assertEqual(equal["alert_wide"]["offers"], equal["diffuse"]["offers"])
 
     def test_blind_miss_audit(self):
@@ -154,3 +155,63 @@ class TransitionTest(unittest.TestCase):
         self.assertAlmostEqual(d["ht_yield_per_slot"], d["offered"] / block["slots_per_arm"])
         with self.assertRaisesRegex(ValueError, "combined review"):
             score(block, [dict(r, review_seconds=150) for r in labels])
+
+    def test_question_order_reaches_trace(self):
+        from noogenesis.transition import question_stream
+        rows = [r for r in self.rows if not r["question"]]
+        template = next(r for r in self.rows if r["question"])
+        rows.extend(dict(template, id=f"q{i}") for i in range(8))
+        questions = layers(rows)[1]
+        expected = [q.id for q in question_stream(questions, 16, self.opts["seed"])]
+        self.assertNotEqual(expected[:8], expected[8:])
+        for arm in run(rows, **self.opts)["arms"].values():
+            self.assertEqual([s["question"] for s in arm["trace"]], expected)
+
+    def test_fork_gate_consumes_local_time_and_is_isolated(self):
+        from unittest.mock import patch
+        from noogenesis.transition import IgnitionScheduler, replay_arm
+        import random
+        records, questions, known, features, _ = layers(self.rows)
+        seed = self.opts["seed"]
+        stimuli = random.Random(seed).choices(records, k=16)
+        original = IgnitionScheduler.feed
+        calls = {}
+
+        def track(gate, event, **kwargs):
+            calls[int(event.id)] = (gate, event.arrival)
+            return original(gate, event, **kwargs)
+
+        with patch.object(IgnitionScheduler, "feed", track):
+            arm, _, _ = replay_arm("fork", records, questions, known, features,
+                                   stimuli, seed, "test", None, False)
+        start = arm["fork_at"]
+        self.assertIsNotNone(start)
+        lanes = {}
+        for tick, (gate, arrival) in calls.items():
+            if tick > start:
+                lane = "wide" if (tick - start) % 2 else "focused"
+                self.assertIs(lanes.setdefault(lane, gate), gate)
+                self.assertEqual(arrival, start + (tick - start + 1) // 2)
+        self.assertEqual(set(lanes), {"wide", "focused"})
+        self.assertIsNot(lanes["wide"], lanes["focused"])
+
+    def test_cli_requires_used_in_both_modules(self):
+        import subprocess
+        import sys
+        for module in ("transition", "serendipity"):
+            cmd = [sys.executable, "-m", "noogenesis." + module, "--total", "4000", "--percent", "5"]
+            for flags, error in (([], "declare --used"), (["--used", "1"], "already used")):
+                result = subprocess.run(cmd + flags, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(error, result.stderr)
+            self.assertGreater(json.loads(subprocess.check_output(cmd + ["--used", "0"]))["reserved"], 0)
+
+    def test_review_pairing(self):
+        from noogenesis.serendipity import select_reviews
+        offers = {str(i): {"gate": "fired" if i % 2 else "rearm_wait"} for i in range(24)}
+        for seed in range(20):
+            a = select_reviews(offers, 24, seed, "cycle")
+            subset = dict(list(offers.items())[3:])
+            b = select_reviews(subset, 24, seed, "delayed")
+            for mode in ("off", "on", "miss"):
+                self.assertEqual([k for k in a[mode] if k in subset], b[mode])

@@ -171,7 +171,7 @@ file digest is not a signature. Keep the original block for audit.
 python -m noogenesis.serendipity --total 2000 --percent 5 --used 0 --seed 3 --expectations frozen.json --outcomes outcomes.json
 ```
 
-A surprise requires both usefulness and prior unexpectedness. Primary count:
+A surprise requires both usefulness and prior unexpectedness. Overlap diagnostic only (beyond_controls):
 unique reviewed surprises absent from **all offers of direct and random**
 in the same gate condition. Even an unreviewed control occurrence prevents
 incremental credit. Exclusive means absent from every other arm. Never add
@@ -180,8 +180,8 @@ observed yield under the cap; per-review precision is null without verdicts.
 Unselected and pending items remain distinct. For causal comparisons report
 selection coverage and paired uncertainty. Report both controls separately.
 
-Use day 7 for workload checks only. Preselect day 60 or 90 for a fixed
-analysis; record censoring and time to verification. Separate occurrence
+Use day 7 for workload checks only. Freeze day 30 as the primary analysis
+and days 60 and 90 as delayed follow-ups; record censoring and time to verification. Separate occurrence
 from impact conditional on success. Do not stop on early zeros, repeatedly
 peek for significance, or infer long-term benefit from count differences.
 Deduplicate underlying improvements across blocks. Keep downstream tests
@@ -191,7 +191,10 @@ promotion, change to production, or budget expansion.
 
 ## Blind audit of missed opportunities
 
-A single uniform permutation within each arm gives the first K overall
+One common pseudorandom priority per (seed, candidate ID) gives all arms
+the same relative order on shared candidates. Equal candidate and firing
+sets at equal caps must select identical samples. This pairing applies
+within a frozen block only. The shared order gives the first K overall
 (off), first K fired (on) and first K not fired (miss). Off is a subset
 of the union of on and miss, so this adds no extra review slots. The
 blind view deduplicates and hides the strata. Review every selected item.
@@ -209,6 +212,16 @@ off with on or miss. Count a shared success once per selecting arm and once
 in the union. Across windows deduplicate the underlying transfer before
 crediting it, even if a new fingerprint gives it a different ID. Keep any
 downstream scoring within existing approval and multiplicity accounting.
+
+Across blocks, **ratio of sums is mandatory**. For each arm and complete
+block compute M = useful_miss / coverage_miss and F = useful_on / coverage_on
+from the corresponding comparison cells. Empty strata contribute zero.
+Report sum(M) / sum(M + F), null if the pooled denominator is zero.
+Retain complete zero-yield blocks. Mark incomplete blocks pending and
+report their count. Never average block ratios: a synthetic stress test
+gave 34.86% vs 22.22% (+12.64 percentage points), not a universal offset.
+Resample whole matched blocks for bootstrap intervals. Off overlaps both
+strata and is excluded from this ratio.
 
 ## Reproduction on synthetic tags
 
@@ -239,7 +252,7 @@ Python 3.12, 400 scheduled attempts per arm. Both modes use the same draws.
 | exchange | 316 | 81 | 235 | 0 |
 
 No cooldown or quota denials in this run. With K=2 the 40 random draws for
-application matching produced 22 different assignments, 9 unchanged and
-9 unmatched. Sampling depends on the code fingerprint. No usefulness labels
+application matching produced 23 different assignments, 10 unchanged and
+7 unmatched. Sampling depends on the code fingerprint. No usefulness labels
 were collected. Neither random nor persistent search has demonstrated a
 utility advantage.

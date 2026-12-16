@@ -75,8 +75,8 @@ def check_window(total, percent, used):
 
 def select_reviews(offers, cap, seed, arm):
     """One random permutation, three nested views, at most 2K unique reviews."""
-    order = sorted(offers)
-    random.Random(f"audit/{seed}/{arm}").shuffle(order)
+    # Shared random ranks pair overlapping candidates even for unequal pools.
+    order = sorted(offers, key=lambda key: (digest(["audit", seed, key]), key))
     return dict(off=order[:cap],
                 on=[k for k in order if offers[k]["gate"] == "fired"][:cap],
                 miss=[k for k in order if offers[k]["gate"] != "fired"][:cap])
