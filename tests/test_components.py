@@ -190,15 +190,23 @@ class Conformance(unittest.TestCase):
                 f.write("class Outside: pass\n")
             link = os.path.join(inner, "link.py")
             os.symlink(outside, link)
-            man = {"manifest": {"name": "sym-test", "version": "0.1.0", "role": "selector",
-                                "accepts": [], "guarantees": [], "config_schema": {}, "max_work_per_tick": 1},
-                   "factory": "link.py:Outside"}
+            # The manifest must be valid, or validation fails first and the symlink check
+            # is never reached (the test would pass even with abspath()).
+            manifest = {"schema": 2, "name": "sym-test", "version": "0.1.0", "role": "generator",
+                        "consumes": ["note"], "capabilities": ["deterministic"], "config": {},
+                        "max_work_per_tick": 10, "state": "none", "side_effects": "none"}
+            C.validate_manifest(manifest)
+            marker = os.path.join(outer, "executed.txt")
+            with open(outside, "w") as f:
+                f.write(f"open({marker!r}, 'w').write('ran')\nclass Outside: pass\n")
+            man = {"manifest": manifest, "factory": "link.py:Outside"}
             jpath = os.path.join(inner, "sym.json")
             with open(jpath, "w") as f:
                 json.dump(man, f)
             reg = C.Registry(builtins=False)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "same directory"):
                 reg.register_file(jpath)
+            self.assertFalse(os.path.exists(marker), "module outside the component directory was executed")
 
 
 if __name__ == "__main__":
