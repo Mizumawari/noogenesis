@@ -33,7 +33,7 @@ python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --blind > bli
 
 Without records this reuses the synthetic recombination fixture. For an
 authorized local replay add the same `--records records.json` each time.
-Use 2–512 memories and questions combined, including at least two memories
+Use 3–512 memories and questions combined, including at least two memories
 and one question. Use only opaque, shareable identifiers. The tag pairs,
 identifiers and even their associations can disclose information. Keep all
 inputs and reports outside version control. Never export raw private records.
@@ -59,84 +59,156 @@ A tiny corpus may produce no candidates.
 | persist | Same as associate, holding the question for three consecutive attempts |
 | exchange | Same first draw as random, with a second memory from another origin |
 
-Each arm starts clean and sees the same stimulus sequence. Only associate
-and persist use the gate. One unseen pair adds 1 unit to its question, plus
-0.5 across record domains. Threshold 1.45, decay time 5 ticks, rearm below
-0.6, cooldown 3 ticks. These are experimental constants. Each arm rejects
-known co-occurrences and repeats of a tag pair or record pair, including
-subthreshold attempts. Shared evidence can still be correlated. With only
-one question persistence has no contrast. Exchange simulates access to
-separately labelled pools, not communication. Synthetic origins are arbitrary.
+## Paired gates (schema 2)
+
+Each arm sees the same stimulus sequence. Keep **all** eligible pairs in
+`offers` before gating. Read each sequence twice conceptually: off accepts
+all pairs, on accepts only those with `gate == "fired"`. There is no second
+draw. Each arm has an independent scheduler, identical settings and a shared
+within-arm random path for the counterfactual. Gate decisions never change
+subsequent retrieval. This isolates immediate filtering, not closed-loop
+learning. Schema 1 labels and counts must not be pooled with schema 2.
+
+One unseen pair adds 1 unit to its question, plus 0.5 across record domains.
+Threshold 1.45, decay time 5 ticks, rearm below 0.6, cooldown 3 ticks.
+The scheduler's event weight here is zero. A single distant pair clears
+threshold while a local pair requires accumulation. Most rejections in the
+synthetic example are rearm waits, not weak signals. Report these separately
+from threshold, cooldown and quota. Domain selection and frequency limiting
+are design effects. Do not infer creative merit from distance. A question
+schedule can also affect which questions are covered. One question alone
+provides no persistence contrast.
+
+Within an arm, prior co-occurrences, repeated pairs and repeated record paths
+are excluded before the gate. Correlated records may still share evidence.
+Origins in the synthetic fixture are arbitrary partitions. No peers are contacted.
+
+## A separate question: what if an idea comes first?
+
+Keep the random arm's pairs **unchanged**. For up to K of them, compare
+the scheduled question with a question matched only after drawing the pair.
+Maximize shared tags, then prefer a bridge through a third memory linking
+the pair to a different tag on the question. Break ties by a stable hash.
+Retain unmatched and same-question counts. Only differing assignments produce
+a paired trial. No additional generation slots are needed. Do not count an
+assignment to a different question as a new tag-pair discovery.
+
+```sh
+python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --applications --blind
+```
+
+Use an approved glossary to turn each application into a testable idea.
+Give each side the same space and time for four fields: proposed transfer,
+mechanism, falsifier, smallest check. Hide method, provenance and arm from
+reviewers. Use separate randomized reviewers where seeing the other half
+would bias assessment. Review both applications, including negatives.
+`--applications` with scoring reports retrospective-only, scheduled-only,
+both and neither by **verified usefulness**. Incomplete pairs stay pending.
+Tag matching is a proxy for discovering a use, not mathematical reasoning.
+
+## Between windows
+
+Supply `--prior block.json` with the next authorized snapshot. Only questions
+still marked open participate. A question is keyed by ID and normalized tag
+set. It re-enters on a new overlapping memory tag set; renaming or reordering
+the same evidence does not qualify. New or revised questions start fresh.
+Check `signals` for a count and up to eight supporting opaque IDs. When no
+question qualifies there are zero reserved attempts. Omit a resolved question
+from the next input. Reintroducing it after omission starts a new history.
+Keep the last eligible checkpoint or the no-new-evidence report; a disabled
+run does not emit a checkpoint. Checkpoints are local input, not authoritative
+state. They track tag sets, not independence, truth, or previous outcomes.
+Different evidence with identical tags may be missed. A changed question set
+also changes the sampled population. Do not compare windows as matched arms.
+No timer, network, automatic resumption or modification of an existing task.
 
 ## Review before deciding
 
-1. Freeze the code, record snapshot, seed list, budget, expected outcomes,
-   acceptance tests, review ceiling and follow-up dates before seeing results.
-   For example, check again on days 7 and 30. Use the same dates for all arms.
-2. Give an independent reviewer just the blind list and an approved tag
-   glossary. Keep the full block with the evaluator. The blind list hides
-   arms and merges duplicate pairs within a block. It does not anonymize
-   tags. Mark unexpectedness against the frozen expectations before testing.
-3. Pass selected ideas through the existing experiment and approval process.
-   Require independent evidence of improvement versus the unchanged baseline,
-   including regression checks. Enforce an equal review budget per arm or
-   finish the whole pool before drawing conclusions. If overloaded, stop new
-   blocks. Never count an unreviewed item as a failure.
-4. Record one verified verdict per reviewed ID in a local JSON array. The
-   evidence field points to a separately checked artifact. A verified
-   negative uses useful=false. The program checks shape, not truth or reviewer
-   identity. Use the exact ID from blind.json. Start with an empty array.
+Freeze code, inputs, seed list, follow-up dates, acceptance tests, review
+ceiling and the minimum useful effect before unblinding. Supply identical
+flags (including the same prior, if used) to regenerate a block. IDs include
+source hashes, canonicalized inputs, settings and question signals. A local
+file digest is not a signature. Keep the original block for audit.
+
+- `--cap 2` selects at most two per arm per gate setting by sorted opaque
+  hash, before review. Default maximum 20 distinct blind pairs, plus at most
+  four separately budgeted application reviews. The unit of comparison is
+  a cell. Selection is correlated across cells; one shared pair gets one
+  verdict. Only cells selecting it receive credit. The blind list hides arm
+  and frequency, not the content or identity of tags.
+- `--seconds 300` rejects submitted reviews exceeding 300 cumulative seconds
+  per cell or application side. Shared reviews count fully in each selecting
+  cell but once in the overall cost. A host must enforce a real wall-clock
+  stop and any stricter aggregate limit. An offline validator cannot recover
+  time already spent. Log costs of unguided work separately.
+- Record unexpectedness before verification in an independent timestamped
+  artifact. Keep evidence for verification separate. Below are two JSON
+  arrays with placeholder IDs. Use IDs from the corresponding blind view.
+  A negative finding uses useful=false. Rerun with cumulative data. Days
+  are integers from block start. This coarse protocol requires verification
+  on a later day. Code checks ordering and shape, not clock authenticity,
+  reviewer independence or truth. Use empty arrays to test pending results.
 
 ```json
-[{"id":"replace-with-blind-id","verified":true,"useful":false,"unexpected":true,"evidence":"trial/42","delay_days":7}]
+[{"id":"replace-with-blind-id","unexpected":true,"expectation_day":0}]
+```
+
+```json
+[{"id":"replace-with-blind-id","verified":true,"useful":false,"evidence":"trial/42","delay_days":30,"review_seconds":60}]
 ```
 
 ```sh
-python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --outcomes outcomes.json
+python -m noogenesis.serendipity --total 2000 --percent 5 --seed 3 --expectations frozen.json --outcomes outcomes.json
 ```
 
-The scorer reruns the frozen block. Changing a seed, input or budget changes
-candidate IDs. Keep the same code revision. A surprise must be both useful
-and unexpected. The primary count is unique surprises outside the direct
-arm in that block. A shared success can count for several arms, so do not
-sum arm totals. Across blocks deduplicate the underlying improvement and
-check the real operational baseline before crediting a discovery.
+A surprise requires both usefulness and prior unexpectedness. Primary count:
+unique reviewed surprises absent from **all offers of direct and random**
+in the same gate condition. Even an unreviewed control occurrence prevents
+incremental credit. Exclusive means absent from every other arm. Never add
+overlapping cells. Observed surprises per opportunity are a lower bound on
+observed yield under the cap; per-review precision is null without verdicts.
+Unselected and pending items remain distinct. For causal comparisons report
+selection coverage and paired uncertainty. Report both controls separately.
 
-Report review coverage, time to evidence, largest verified effect with its
-units, total costs and ordinary-work regressions. No automatic promotion.
-If a completed matched trial finds no incremental value over direct and
-random controls, or disrupts normal work, do not expand the allocation.
-Partial review or a small sample cannot exclude rare benefits.
+Use day 7 for workload checks only. Preselect day 60 or 90 for a fixed
+analysis; record censoring and time to verification. Separate occurrence
+from impact conditional on success. Do not stop on early zeros, repeatedly
+peek for significance, or infer long-term benefit from count differences.
+Deduplicate underlying improvements across blocks. Keep downstream tests
+under their existing registration and independent approval process. Include
+all attempted tests in the relevant multiplicity correction. No automatic
+promotion, change to production, or budget expansion.
 
-## Structural smoke test
-
-Run the following to count candidates and overlap within each seed.
+## Reproduction on synthetic tags
 
 ```sh
 python - <<'PY'
 from collections import Counter
 from noogenesis.serendipity import ARMS, fixture, run
 counts = {arm: Counter() for arm in ARMS}
+applications = Counter()
 for seed in range(20):
-    arms = run(fixture(seed), total=2000, percent=5, seed=seed)["arms"]
-    direct = arms["direct"]["offers"].keys()
-    for arm, result in arms.items():
-        keys = result["offers"].keys()
-        counts[arm].update(offered=len(keys), outside_direct=len(keys - direct))
-print(counts)
+    block = run(fixture(seed), total=2000, percent=5, seed=seed)
+    for arm, result in block["arms"].items():
+        counts[arm].update(result["gate_counts"])
+        counts[arm]["off"] += len(result["offers"])
+    applications.update(t["status"] for t in block["applications"].values())
+print(counts, applications)
 PY
 ```
 
-On Python 3.12, 400 attempts per arm across 20 synthetic blocks:
+Python 3.12, 400 scheduled attempts per arm. Both modes use the same draws.
 
-| Arm | Offered | Outside direct |
-|---|---:|---:|
-| direct | 95 | 0 |
-| random | 317 | 312 |
-| associate | 92 | 89 |
-| persist | 98 | 97 |
-| exchange | 316 | 314 |
+| Arm | Gate off | Fired | Rearm wait | Below threshold |
+|---|---:|---:|---:|---:|
+| direct | 95 | 67 | 23 | 5 |
+| random | 317 | 84 | 233 | 0 |
+| associate | 242 | 92 | 145 | 5 |
+| persist | 244 | 98 | 141 | 5 |
+| exchange | 316 | 81 | 235 | 0 |
 
-Random replay produced more candidates than either gated strategy.
-No usefulness labels were collected. No conclusion about creativity,
-long-term gains or superiority of persistent interest follows from this run.
+No cooldown or quota denials in this run. With K=2 the 40 random draws for
+application matching produced 18 different assignments, 17 unchanged and
+5 unmatched. Sampling depends on the code fingerprint. No usefulness labels
+were collected. Neither random nor persistent search has demonstrated a
+utility advantage.

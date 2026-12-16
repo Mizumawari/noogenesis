@@ -114,6 +114,7 @@ class IgnitionScheduler:
         self.ignitions: list[Ignition] = []
         self.alerts: list[Alert] = []
         self.suppressed_by_quota = 0
+        self.last_decision = "idle"
 
     def activation(self, entity: str, now: float) -> float:
         a = self._act.get(entity, 0.0)
@@ -123,6 +124,7 @@ class IgnitionScheduler:
     def feed(self, event: Event, memory_reactivation: float = 0.0) -> Ignition | None:
         now = event.arrival
         if event.type in self.cfg.safety_types:
+            self.last_decision = "safety"
             self.alerts.append(Alert(now, event.entity, event.id, event.type,
                                      event.source, event.sensitivity, tuple(event.tags)))
             return None
@@ -140,18 +142,23 @@ class IgnitionScheduler:
         trig.append(event.id)
 
         if not self._armed.get(e, True):
+            self.last_decision = "rearm_wait"
             return None
         if a < self.cfg.threshold_on:
+            self.last_decision = "below_threshold"
             return None
         if now - self._last_fire.get(e, -math.inf) < self.cfg.cooldown:
+            self.last_decision = "cooldown"
             return None
         while self._fired and now - self._fired[0] >= self.cfg.quota_window:
             self._fired.popleft()
         if len(self._fired) >= self.cfg.quota:
+            self.last_decision = "quota"
             self.suppressed_by_quota += 1
             return None
 
         ign = Ignition(now, e, tuple(trig), a)
+        self.last_decision = "fired"
         self.ignitions.append(ign)
         self._fired.append(now)
         self._last_fire[e] = now

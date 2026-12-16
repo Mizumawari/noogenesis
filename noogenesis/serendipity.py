@@ -10,6 +10,7 @@ import random
 import re
 
 from .events import Event
+from .incubation import compare_applications, digest, dream_matches, revisit
 from .memory import MemoryRecord, MemoryStore
 from .recombination import make_world
 from .salience import IgnitionScheduler, SalienceConfig
@@ -17,8 +18,10 @@ from .salience import IgnitionScheduler, SalienceConfig
 ARMS = ("direct", "random", "associate", "persist", "exchange")
 
 
-def digest(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+def revision():
+    names = ("serendipity", "incubation", "memory", "salience", "events", "recombination")
+    return digest([hashlib.sha256(Path(__file__).with_name(name + ".py").read_bytes()).hexdigest()
+                   for name in names])
 
 
 def label(value):
@@ -62,7 +65,7 @@ def prepare(rows):
     return memories, questions, domains, known
 
 
-def run(rows, *, total, percent=0, seed=0):
+def run(rows, *, total, percent=0, seed=0, cap=2, prior=None, seconds=300):
     """One matched block. A slot buys at most one pair attempt. No borrowing."""
     if type(total) is not int or not 0 <= total <= 100_000:
         raise ValueError("invalid total opportunities")
@@ -70,15 +73,27 @@ def run(rows, *, total, percent=0, seed=0):
         raise ValueError("choose an integer from 0 to 5 percent")
     if type(seed) is not int:
         raise ValueError("expected integer seed")
+    if type(cap) is not int or not 1 <= cap <= 40:
+        raise ValueError("review cap must be 1..40")
+    if type(seconds) is not int or not 1 <= seconds <= 3600:
+        raise ValueError("review time must be 1..3600 seconds per cell")
     slots = min(40, total * percent // (100 * len(ARMS)))
-    report = dict(schema=1, total=total, percent=percent, seed=seed, slots_per_arm=slots,
+    report = dict(schema=2, cap=cap, seconds=seconds, applications={}, blind_applications=[],
+                  total=total, percent=percent, seed=seed, slots_per_arm=slots,
                   reserved=slots * len(ARMS), arms={}, review=[])
     if not slots:
         return report
     records, questions, domains, known = prepare(rows)
-    block = digest([1, sorted(rows, key=lambda r: r["id"]), seed, total, percent])
+    questions, checkpoint, signals = revisit(records, questions, prior)
+    report.update(checkpoint=checkpoint, signals=signals, revision=revision())
+    if not questions:
+        report.update(reserved=0, slots_per_arm=0, status="no_new_evidence")
+        return report
+    canonical = sorted([dict(r, tags=sorted(set(r["tags"]))) for r in rows], key=lambda r: r["id"])
+    block = digest([2, report["revision"], canonical, signals, seed, total, percent, cap, seconds])
     report["block"] = block
-    review = {}
+    pairs = {}
+    review = set()
     stream = random.Random(seed)
     stream.shuffle(questions)
     stimuli = stream.choices(records, k=slots)
@@ -89,7 +104,8 @@ def run(rows, *, total, percent=0, seed=0):
             tau=5, threshold_on=1.45, threshold_off=0.6, cooldown=3,
             quota=slots, quota_window=slots + 1))
         seen, paths, offers = set(known), set(), {}
-        counts = dict(duplicates=0, empty=0, below_threshold=0)
+        counts = dict(duplicates=0, empty=0)
+        reasons = dict(rearm_wait=0, below_threshold=0, cooldown=0, quota=0, fired=0)
         for tick, stimulus in enumerate(stimuli):
             # D retains a question for three attempts, never a proposed answer.
             index = tick // 3 if arm == "persist" else tick
@@ -120,32 +136,35 @@ def run(rows, *, total, percent=0, seed=0):
             paths.add(path)
             seen.add(tags)
             distant = domains[left.id] != domains[right.id]
-            if arm in ("associate", "persist"):
-                # Replaying one record pair never increases activation twice.
-                event = Event(str(tick), "offline", tick, "link", question.id)
-                signal = 1.0 + 0.5 * distant
-                if gate.feed(event, memory_reactivation=signal) is None:
-                    counts["below_threshold"] += 1
-                    continue
+            # Run the gate on every arm, retaining its exact counterfactual input.
+            event = Event(str(tick), "offline", tick, "link", question.id)
+            gate.feed(event, memory_reactivation=1.0 + 0.5 * distant)
+            reasons[gate.last_decision] += 1
             key = digest([block, tags])
             offers[key] = dict(tick=tick, records=list(path), question=question.id,
-                               stimulus=stimulus.id, cross_domain=distant)
-            review[key] = dict(id=key, tags=list(tags))
-        report["arms"][arm] = dict(**counts, offers=offers)
-    # Separate reviewer view: no arm, rank, frequency or activation metadata.
-    report["review"] = [review[k] for k in sorted(review)]
+                               stimulus=stimulus.id, cross_domain=distant,
+                               gate=gate.last_decision, question_overlap=len(set(tags) & question.tags))
+            pairs[key] = tags
+        cells = {}
+        for mode in ("off", "on"):
+            keys = sorted(k for k, v in offers.items() if mode == "off" or v["gate"] == "fired")
+            cells[mode] = keys[:cap]
+            review.update(cells[mode])
+        report["arms"][arm] = dict(**counts, offers=offers, gate_counts=reasons, selected=cells)
+    report["review"] = [dict(id=k, tags=list(pairs[k])) for k in sorted(review)]
+    report["applications"], report["blind_applications"] = dream_matches(
+        report["arms"]["random"]["offers"], pairs, questions, records, block, cap)
     return report
 
 
-def score(report, outcomes):
-    """Delayed human/experiment labels never enter candidate generation."""
-    ids = {v["id"] for v in report["review"]}
+def verified_labels(ids, outcomes):
     labels = {}
     if not isinstance(outcomes, list) or len(outcomes) > len(ids):
         raise ValueError("invalid outcome batch")
     for row in outcomes:
-        if not isinstance(row, dict) or set(row) != {"id", "verified", "useful", "unexpected",
-                                                    "evidence", "delay_days"}:
+        fields = {"id", "verified", "useful", "unexpected", "evidence", "delay_days",
+                  "expectation_day", "review_seconds"}
+        if not isinstance(row, dict) or set(row) != fields:
             raise ValueError("invalid review fields")
         key = label(row["id"])
         if key not in ids or key in labels:
@@ -153,21 +172,58 @@ def score(report, outcomes):
         label(row["evidence"])
         if (row["verified"] is not True or type(row["useful"]) is not bool
                 or type(row["unexpected"]) is not bool or type(row["delay_days"]) is not int
-                or row["delay_days"] < 0):
-            raise ValueError("invalid verification")
+                or type(row["expectation_day"]) is not int
+                or not 0 <= row["expectation_day"] < row["delay_days"]
+                or type(row["review_seconds"]) is not int or row["review_seconds"] <= 0):
+            raise ValueError("invalid verification or missing prior expectation")
         labels[key] = row
-    baseline = set(report["arms"].get("direct", {}).get("offers", {}))
+    return labels
+
+
+def score(report, outcomes, *, applications=False):
+    """Credit only preselected draws. Never interpret missing labels as negatives."""
+    ids = {v["id"] for v in report["blind_applications" if applications else "review"]}
+    labels = verified_labels(ids, outcomes)
+    def cost(keys):
+        spent = sum(labels[k]["review_seconds"] for k in keys if k in labels)
+        if spent > report["seconds"]:
+            raise ValueError("review time exceeded")
+        return spent
+
+    result = dict(unique=len(ids), pending=len(ids - labels.keys()),
+                  review_seconds=sum(r["review_seconds"] for r in labels.values()))
+    if applications:
+        trials = report["applications"]
+        for side in ("scheduled", "retrospective"):
+            cost([t[side] for t in trials.values() if t["status"] == "paired"])
+        return dict(result, paired=compare_applications(trials, labels))
+
     winners = {k for k, v in labels.items() if v["useful"] and v["unexpected"]}
-    result = {}
-    for name, arm in report["arms"].items():
-        keys = set(arm["offers"])
-        hits = keys & winners
-        result[name] = dict(offered=len(keys), pending=len(keys - labels.keys()),
-                            useful=sum(labels[k]["useful"] for k in keys & labels.keys()),
-                            surprises=len(hits), beyond_direct=len(hits - baseline),
-                            delays_days=sorted(labels[k]["delay_days"] for k in hits))
-    return dict(unique=len(ids), pending=len(ids - labels.keys()), arms=result,
-                unique_surprises_beyond_direct=len(winners - baseline))
+    arms = report["arms"]
+    comparisons = {}
+    for mode in ("off", "on"):
+        offered = {name: {k for k, v in arm["offers"].items()
+                          if mode == "off" or v["gate"] == "fired"} for name, arm in arms.items()}
+        # Even an unreviewed baseline occurrence prevents incremental credit.
+        controls = offered.get("direct", set()) | offered.get("random", set())
+        cells = {}
+        incremental = set()
+        for name, arm in arms.items():
+            selected = set(arm["selected"][mode])
+            reviewed = selected & labels.keys()
+            hits = reviewed & winners
+            other = set().union(*(v for n, v in offered.items() if n != name))
+            incremental.update(hits - controls)
+            cells[name] = dict(
+                offered=len(offered[name]), selected=len(selected), reviewed=len(reviewed),
+                unselected=len(offered[name] - selected), pending=len(selected - reviewed),
+                seconds=cost(selected), useful=sum(labels[k]["useful"] for k in reviewed),
+                surprises=len(hits), exclusive=len(hits - other), beyond_controls=len(hits - controls),
+                observed_per_slot=len(hits) / report["slots_per_arm"],
+                per_review=len(hits) / len(reviewed) if reviewed else None,
+                delays_days=sorted(labels[k]["delay_days"] for k in hits))
+        comparisons[mode] = dict(arms=cells, unique_beyond_controls=len(incremental))
+    return dict(result, comparisons=comparisons)
 
 
 def read(path):
@@ -178,27 +234,66 @@ def read(path):
     return json.loads(data)
 
 
+def join_reviews(expected, outcomes):
+    """Join a separately frozen expectation sheet. Trust its timestamp only after audit."""
+    if not isinstance(expected, list) or not isinstance(outcomes, list):
+        raise ValueError("expected two review arrays")
+    frozen = {}
+    for row in expected:
+        if not isinstance(row, dict) or set(row) != {"id", "unexpected", "expectation_day"}:
+            raise ValueError("invalid expectation")
+        key = label(row["id"])
+        if key in frozen or type(row["unexpected"]) is not bool:
+            raise ValueError("duplicate or invalid expectation")
+        frozen[key] = row
+    joined = []
+    for row in outcomes:
+        if not isinstance(row, dict) or set(row) != {"id", "verified", "useful", "evidence",
+                                                     "delay_days", "review_seconds"}:
+            raise ValueError("outcomes cannot supply or change expectations")
+        key = label(row["id"])
+        if key not in frozen:
+            raise ValueError("expectation missing")
+        joined.append({**row, **frozen[key]})
+    return joined
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--total", type=int, required=True)
     parser.add_argument("--percent", type=int, default=0)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--records", type=Path)
+    parser.add_argument("--cap", type=int, default=2)
+    parser.add_argument("--seconds", type=int, default=300)
+    parser.add_argument("--prior", type=Path, help="previous full block for an incremental replay")
+    parser.add_argument("--applications", action="store_true", help="use paired question review")
+    parser.add_argument("--expectations", type=Path, help="frozen pre-verification labels")
     view = parser.add_mutually_exclusive_group()
     view.add_argument("--blind", action="store_true")
     view.add_argument("--outcomes", type=Path)
     args = parser.parse_args()
     try:
+        if bool(args.outcomes) != bool(args.expectations):
+            raise ValueError("supply both --expectations and --outcomes for scoring")
         rows = []
         if 0 < args.percent <= 5 and 0 <= args.total <= 100_000 and args.total * args.percent >= 500:
             rows = read(args.records) if args.records else fixture(args.seed)
-        report = run(rows, total=args.total, percent=args.percent, seed=args.seed)
+        prior = None
+        if args.prior and rows:
+            previous = read(args.prior)
+            if previous["schema"] != 2 or not isinstance(previous["checkpoint"], dict):
+                raise ValueError("invalid previous report")
+            prior = previous["checkpoint"]
+        report = run(rows, total=args.total, percent=args.percent, seed=args.seed,
+                     cap=args.cap, seconds=args.seconds, prior=prior)
         if args.blind:
-            report = report["review"]
+            report = report["blind_applications" if args.applications else "review"]
         elif args.outcomes:
-            report = score(report, read(args.outcomes))
+            labels = join_reviews(read(args.expectations), read(args.outcomes))
+            report = score(report, labels, applications=args.applications)
         print(json.dumps(report, sort_keys=True, ensure_ascii=False))
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, KeyError, TypeError) as exc:
         parser.error(str(exc))
 
 
