@@ -330,6 +330,13 @@ def main():
     try:
         if bool(args.outcomes) != bool(args.expectations):
             raise ValueError("provide both expectations and outcomes")
+        if args.revisit:
+            if not args.records:
+                raise ValueError("provide an updated --records snapshot")
+            # Compare existing artifacts only. No generator, reservation or slot.
+            result = revisit_capture(read(args.revisit), read(args.records))
+            print(json.dumps(dict(result, reserved=0), sort_keys=True))
+            return
         if args.used is None:
             if args.percent:
                 raise ValueError("declare --used for this shared window")
@@ -338,13 +345,8 @@ def main():
         rows = []
         if 0 < args.percent <= 5 and 0 <= args.total <= 100000 and args.total * args.percent >= 100 * len(PANELS[args.panel]):
             rows = read(args.records) if args.records else synthetic(args.seed)
-        if (args.capture or args.revisit) and not rows:
-            raise ValueError("nonzero budget required for capture or revisit")
-        if args.revisit:
-            if not args.records:
-                raise ValueError("provide an updated --records snapshot")
-            print(json.dumps(revisit_capture(read(args.revisit), rows), sort_keys=True))
-            return
+        if args.capture and not rows:
+            raise ValueError("nonzero budget required for capture")
         capture = (args.capture[0], int(args.capture[1])) if args.capture else None
         result = run(rows, total=args.total, percent=args.percent, seed=args.seed,
                      cap=args.cap, seconds=args.seconds, capture=capture,

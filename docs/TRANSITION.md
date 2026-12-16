@@ -106,7 +106,7 @@ tag-set hashes. It has no interpretation. Replay starts from the frozen
 input, not from an unverified serialized process. A missing ignition fails.
 
 ```sh
-python -m noogenesis.transition --total 4000 --percent 5 --used 0 --revisit cue.json --records updated.json
+python -m noogenesis.transition --total 0 --revisit cue.json --records updated.json
 ```
 
 This read-only comparison does not generate new pairs. A previously unseen
