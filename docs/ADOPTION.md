@@ -4,7 +4,7 @@ Noogenesis studies how different digital environments shape useful cognitive fun
 
 ## Current status
 
-**v0.1.0** (2026-12-11) is the first tagged version: the P0 Python harness ([#2](https://github.com/Mizumawari/noogenesis/pull/2)) and the Go device kit with restart-first state ([#4](https://github.com/Mizumawari/noogenesis/pull/4)), Apache-2.0. Evidence so far is synthetic: unit and cross-language tests, and real `SIGKILL` of a local process. It is **not** validated on a real host, under real workloads or across power loss, and no external adoption has been reported yet. Pin the exact tag or commit.
+**v0.1.0** (2026-12-11) is the first research version ([release notes](releases/v0.1.0.md); no git tag or GitHub release has been published): the P0 Python harness ([#2](https://github.com/Mizumawari/noogenesis/pull/2)) and the Go device kit with restart-first state ([#4](https://github.com/Mizumawari/noogenesis/pull/4)), Apache-2.0. Evidence so far is synthetic: unit and cross-language tests, and real `SIGKILL` of a local process. It is **not** validated on a real host, under real workloads or across power loss, and no external adoption has been reported yet. Pin the exact commit you evaluate.
 
 ## Persistent agents and components (alpha 0.2.0a1)
 
@@ -14,17 +14,18 @@ To give a persistent logical agent cognitive parts, start with [AGENT-GUIDE.md](
 
 The steps below are the practical form of the pilot procedure that follows. Nothing here runs on its own; each step is an operator decision.
 
-**1. Get the binaries.** Either download the release archive for your platform from the [v0.1.0 release](https://github.com/Mizumawari/noogenesis/releases/tag/v0.1.0) and verify it against `SHA256SUMS`, or build from source with Go 1.22+:
+**1. Get the binaries.** Build from source with Go 1.22+ (no prebuilt release archives are published):
 
 ```
-git clone https://github.com/Mizumawari/noogenesis && cd noogenesis && git checkout v0.1.0
+git clone https://github.com/Mizumawari/noogenesis && cd noogenesis
+git checkout <commit-sha>   # pin the exact commit you evaluate
 cd devices/go && go build -o ~/noogenesis-bin/ ./cmd/devrun ./cmd/devoutbox
 ```
 
 **2. Run the self-test** in your environment (offline, temporary directory only):
 
 ```
-scripts/selftest.sh ~/noogenesis-bin/devrun     # or selftest.sh from the archive
+scripts/selftest.sh ~/noogenesis-bin/devrun
 ```
 
 It checks gap detection for streams that stop or never start, kill-and-resume equivalence with a real `SIGKILL`, and the single-writer lock.
